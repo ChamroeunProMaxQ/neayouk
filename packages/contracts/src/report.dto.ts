@@ -23,10 +23,21 @@ export const FinancialReportQuerySchema = z.object({
 export type FinancialReportQueryDto = z.infer<typeof FinancialReportQuerySchema>;
 
 export const FinancialReportSummarySchema = z.object({
+  expectedIncome: z.object({
+    schoolFee: z.number(),
+    book: z.number(),
+    other: z.number(),
+    total: z.number(),
+  }),
   totalRevenue: z.number(),
   totalOutstanding: z.number(),
   totalExpenses: z.number(),
+  totalOperationalExpense: z.number(),
   totalPayroll: z.number(),
+  totalStaffSalary: z.number(),
+  totalExpense: z.number(),
+  finalProfit: z.number(),
+  actualProfit: z.number(),
   netOperatingMargin: z.number(),
   collectionRate: z.number(),
   previousPeriodRevenue: z.number().optional(),

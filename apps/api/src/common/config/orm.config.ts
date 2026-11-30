@@ -5,6 +5,9 @@ export const typeOrmConfig = TypeOrmModule.forRootAsync({
   imports: [ConfigModule],
   inject: [ConfigService],
   useFactory: (configService: ConfigService) => {
+    const includableOptions = configService.getOrThrow('NODE_ENV')?.includes('dev') 
+    ? {}
+    : { ssl: { rejectUnauthorized: false } }
     return {
       type: 'postgres',
       host: configService.getOrThrow<string>('DB_HOST'),
@@ -15,7 +18,7 @@ export const typeOrmConfig = TypeOrmModule.forRootAsync({
       autoLoadEntities: true,
       synchronize: false,
       logging: ['query'],
-      ssl: { rejectUnauthorized: false },
+      ...includableOptions,
     };
   },
 });

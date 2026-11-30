@@ -35,6 +35,9 @@ export const StudentInvoiceSchema = z.object({
   studentName: z.string().optional(),
   studentCode: z.string().optional(),
   className: z.string().optional(),
+  gradeLevel: z.string().nullable().optional(),
+  academicYear: z.string().nullable().optional(),
+  books: z.array(z.string()).optional(),
   createdAt: z.date().or(z.string()).optional(),
   updatedAt: z.date().or(z.string()).optional(),
 });

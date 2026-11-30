@@ -47,6 +47,7 @@ describe('InvoiceService (Unit)', () => {
 
     mockStudentRepo = {
       findOne: vi.fn().mockResolvedValue({ id: 1, firstName: 'John', lastName: 'Doe', classId: 5 }),
+      find: vi.fn().mockResolvedValue([{ id: 1, firstName: 'John', lastName: 'Doe', classId: 5 }]),
       findBy: vi.fn().mockResolvedValue([{ id: 1, firstName: 'John', lastName: 'Doe', classId: 5 }]),
     };
 

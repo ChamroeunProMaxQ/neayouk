@@ -10,9 +10,13 @@ export interface SchoolReceiptData {
   studentName: string;
   className: string;
   level?: string | number;
+  academicYear?: string | number;
   date: string;
   receiptNumber?: string;
   paymentMethod?: PaymentMethodEnum | string;
+  referenceNumber?: string;
+  receivedBy?: string;
+  paymentFor?: string[];
   items: Array<{
     description: string;
     quantity: number;
@@ -22,6 +26,8 @@ export interface SchoolReceiptData {
   total: number;
   discount: number;
   subtotal: number;
+  amountPaid?: number;
+  balance?: number;
   customTerms?: string[];
 }
 
@@ -35,47 +41,66 @@ export interface SchoolReceiptProps {
 const formatDateSafe = (rawDate?: string | Date | null): string => {
   if (!rawDate) {
     const now = new Date();
-    return `${String(now.getDate()).padStart(2, "0")}/${String(now.getMonth() + 1).padStart(2, "0")}/${now.getFullYear()}`;
+    return `${String(now.getDate()).padStart(2, "0")} / ${String(now.getMonth() + 1).padStart(2, "0")} / ${now.getFullYear()}`;
   }
 
-  // Handle YYYY-MM-DD or ISO string directly
   if (typeof rawDate === "string") {
     const cleanStr = rawDate.split("T")[0] || "";
     const parts = cleanStr.split("-");
     if (parts.length === 3 && parts[0] && parts[1] && parts[2] && parts[0].length === 4) {
-      return `${parts[2].padStart(2, "0")}/${parts[1].padStart(2, "0")}/${parts[0]}`;
+      return `${parts[2].padStart(2, "0")} / ${parts[1].padStart(2, "0")} / ${parts[0]}`;
     }
   }
 
   const d = new Date(rawDate);
   if (isNaN(d.getTime())) {
     const now = new Date();
-    return `${String(now.getDate()).padStart(2, "0")}/${String(now.getMonth() + 1).padStart(2, "0")}/${now.getFullYear()}`;
+    return `${String(now.getDate()).padStart(2, "0")} / ${String(now.getMonth() + 1).padStart(2, "0")} / ${now.getFullYear()}`;
   }
 
-  return `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}/${d.getFullYear()}`;
+  return `${String(d.getDate()).padStart(2, "0")} / ${String(d.getMonth() + 1).padStart(2, "0")} / ${d.getFullYear()}`;
 };
 
-const formatCurrency = (val: number) => {
+const formatUsd = (val: number): string => {
   const num = Number(val || 0);
-  return num % 1 === 0 ? `$${num}` : `$${num.toFixed(2)}`;
+  return num.toFixed(2);
 };
+
+const PAYMENT_FOR_OPTIONS = [
+  { key: "tuition", label: "Monthly tuition", keywords: ["tuition", "monthly"] },
+  { key: "registration", label: "Registration", keywords: ["registration", "enroll", "admin"] },
+  { key: "books", label: "Books", keywords: ["book", "material"] },
+  { key: "uniform", label: "Uniform", keywords: ["uniform"] },
+  { key: "other", label: "Other", keywords: [] },
+] as const;
+
+const CheckboxIndicator = ({ checked }: { checked: boolean }) => (
+  <span
+    aria-hidden="true"
+    className={`inline-flex h-2.5 w-2.5 items-center justify-center border text-[8px] leading-none ${
+      checked
+        ? "border-[#0f4c75] bg-[#0f4c75] text-white"
+        : "border-slate-500 bg-white text-transparent"
+    }`}
+  >
+    {checked ? "✓" : ""}
+  </span>
+);
 
 export const SchoolReceipt = forwardRef<HTMLDivElement, SchoolReceiptProps>(
   ({ data, invoice, profile: propProfile, className = "" }, ref) => {
-    // Dynamic School Settings query for Universal Branding Binding
     const { data: fetchedProfile } = useSchoolProfileQuery();
     const activeProfile = propProfile ?? fetchedProfile;
 
-    const schoolNameEn = activeProfile?.name || "English Learning Center";
-    const schoolNameKm = activeProfile?.nameKhmer || "មជ្ឈមណ្ឌលសិក្សា អ៊ី អិល ស៊ី";
+    const schoolNameEn = activeProfile?.name || "ELC Language Center";
+    const schoolNameKm = activeProfile?.nameKhmer || "";
+    const schoolMotto = activeProfile?.motto || "MORALITY • QUALITY • VIRTUE";
     const schoolLogo = activeProfile?.logoUrl || null;
     const schoolAddress = activeProfile?.address || "";
     const schoolPhone = activeProfile?.phone || "";
-    const signatureTitle = activeProfile?.receiptSignatureTitle || "Cashier / ហេរញ្ញិក";
+    const signatureTitle = activeProfile?.receiptSignatureTitle || "Received By";
 
-    // Determine level from class name or program if available
-    let derivedLevel = "5";
+    let derivedLevel = "";
     if (invoice?.className) {
       const match = invoice.className.match(/(?:grade|level|g|l)\s*(\d+)/i);
       if (match && match[1]) {
@@ -83,224 +108,401 @@ export const SchoolReceipt = forwardRef<HTMLDivElement, SchoolReceiptProps>(
       }
     }
 
-    const receiptData: SchoolReceiptData = data || {
-      studentName: invoice?.studentName || `Student #${invoice?.studentId || ""}`,
-      className: invoice?.className || "General English Program",
-      level: derivedLevel,
-      date: formatDateSafe(invoice?.issueDate || invoice?.createdAt),
-      receiptNumber: invoice?.invoiceNumber || `REC-${Date.now().toString().slice(-6)}`,
-      paymentMethod: PaymentMethodEnum.CASH,
-      items:
-        invoice?.items && invoice.items.length > 0
-          ? invoice.items.map((item) => ({
-              description: item.title,
+    const invoiceLevelParts: string[] = [];
+    if (invoice?.gradeLevel) {
+      invoiceLevelParts.push(invoice.gradeLevel);
+    } else if (derivedLevel) {
+      invoiceLevelParts.push(derivedLevel);
+    }
+    if (invoice?.books && invoice.books.length > 0) {
+      invoiceLevelParts.push(invoice.books.join(", "));
+    }
+
+    const items = data
+      ? data.items
+      : invoice?.items && invoice.items.length > 0
+        ? invoice.items.map((item) => ({
+            description: item.title,
+            quantity: 1,
+            price: Number(item.amount),
+            total: Number(item.amount),
+          }))
+        : [
+            {
+              description: "English Tuition Fee",
               quantity: 1,
-              price: Number(item.amount),
-              total: Number(item.amount),
-            }))
-          : [
-              {
-                description: "Monthly Tuition Fee",
-                quantity: 1,
-                price: Number(invoice?.subtotal || invoice?.totalAmount || 0),
-                total: Number(invoice?.subtotal || invoice?.totalAmount || 0),
-              },
-            ],
-      total: Number(invoice?.subtotal || invoice?.totalAmount || 0),
-      discount: Number(invoice?.discountAmount || 0),
-      subtotal: Number(invoice?.amountPaid || invoice?.totalAmount || 0),
+              price: Number(invoice?.subtotal || invoice?.totalAmount || 0),
+              total: Number(invoice?.subtotal || invoice?.totalAmount || 0),
+            },
+          ];
+
+    const subtotalAmount = data
+      ? Number(data.total ?? items.reduce((s, i) => s + Number(i.total || 0), 0))
+      : Number(invoice?.subtotal || invoice?.totalAmount || 0);
+
+    const discountAmount = data
+      ? Number(data.discount || 0)
+      : Number(invoice?.discountAmount || 0);
+
+    const totalDueAmount = data
+      ? Math.max(0, subtotalAmount - discountAmount)
+      : Number(invoice?.totalAmount ?? Math.max(0, subtotalAmount - discountAmount));
+
+    const amountPaidValue = data
+      ? Number(data.amountPaid ?? data.subtotal ?? totalDueAmount)
+      : Number(invoice?.amountPaid || 0);
+
+    const balanceValue = data
+      ? Number(data.balance ?? Math.max(0, totalDueAmount - amountPaidValue))
+      : Math.max(0, totalDueAmount - amountPaidValue);
+
+    const receiptNumber =
+      data?.receiptNumber ||
+      invoice?.invoiceNumber ||
+      `REC-${Date.now().toString().slice(-6)}`;
+
+    const studentName =
+      data?.studentName ||
+      invoice?.studentName ||
+      `Student #${invoice?.studentId || ""}`;
+
+    const classNameValue =
+      data?.className || invoice?.className || "—";
+
+    const levelValue =
+      data?.level !== undefined && data?.level !== ""
+        ? String(data.level)
+        : invoiceLevelParts.length > 0
+          ? invoiceLevelParts.join(" / ")
+          : "—";
+
+    const academicYearValue =
+      data?.academicYear !== undefined && data?.academicYear !== ""
+        ? String(data.academicYear)
+        : invoice?.academicYear
+          ? String(invoice.academicYear)
+          : invoice?.billingYear
+            ? String(invoice.billingYear)
+            : String(new Date().getFullYear());
+
+    const formattedDate = data?.date || formatDateSafe(invoice?.issueDate || invoice?.createdAt);
+    const paymentMethod = data?.paymentMethod || PaymentMethodEnum.CASH;
+    const referenceNumber = data?.referenceNumber || "";
+    const receivedBy = data?.receivedBy || "";
+
+    // Determine checked "Payment For" categories from explicit list or item descriptions
+    const lowerDescriptions = items.map((i) => i.description.toLowerCase());
+    const explicitCategories = new Set((data?.paymentFor ?? []).map((c) => c.toLowerCase()));
+
+    const isCategoryChecked = (key: string, keywords: readonly string[]) => {
+      if (explicitCategories.size > 0) {
+        return explicitCategories.has(key);
+      }
+      if (key === "other") {
+        const matchedKnown = lowerDescriptions.some((desc) =>
+          PAYMENT_FOR_OPTIONS.some(
+            (opt) => opt.key !== "other" && opt.keywords.some((kw) => desc.includes(kw))
+          )
+        );
+        return lowerDescriptions.length > 0 && !matchedKnown;
+      }
+      return lowerDescriptions.some((desc) => keywords.some((kw) => desc.includes(kw)));
     };
 
-    const terms = activeProfile?.receiptFooterTerms
+    const isCash = paymentMethod === PaymentMethodEnum.CASH;
+    const isBankTransfer =
+      paymentMethod === PaymentMethodEnum.BANK_TRANSFER ||
+      paymentMethod === PaymentMethodEnum.KHQR;
+    const isOtherMethod = !isCash && !isBankTransfer;
+
+    const acknowledgementLines = activeProfile?.receiptFooterTerms
       ? activeProfile.receiptFooterTerms.split("\n").filter(Boolean)
-      : receiptData.customTerms || [
-          "1. ទឹកប្រាក់ដែលបានបង់រួចមិនអាចដកវិញបានទេ (Payments are non-refundable).",
-          "2. វិក្កយបត្រនេះជាភស្តុតាងផ្លូវការ សូមរក្សាទុកឲ្យបានត្រឹមត្រូវ (Please retain this official receipt).",
-          "3. ការបង់យឺតយ៉ាវអាចមានការផាកពិន័យទៅតាមការកំណត់របស់សាលា (Late payments subject to policy).",
+      : data?.customTerms || [
+          `This receipt confirms that the amount stated above has been received by ${schoolNameEn}. Please keep this document as proof of payment. Any outstanding balance remains payable according to the school's payment schedule.`,
         ];
 
     return (
       <div
         ref={ref}
         id="printable-receipt"
-        className={`bg-white text-slate-900 mx-auto font-serif selection:bg-rose-100 receipt-a5-container ${className}`}
+        className={`bg-white text-slate-900 mx-auto font-sans selection:bg-sky-100 receipt-a5-container ${className}`}
         style={{
           width: "100%",
-          maxWidth: "500px",
+          maxWidth: "560px",
           minHeight: "680px",
-          padding: "28px 24px",
+          padding: "24px 24px",
           boxSizing: "border-box",
         }}
       >
         {/* Top Header Branding */}
-        <div className="flex items-center justify-between gap-4 mb-4">
-          {/* Logo Badge */}
-          <div className="flex flex-col items-center flex-shrink-0 text-center">
-            <div className="relative w-20 h-20 flex flex-col items-center justify-center">
-              {schoolLogo ? (
-                <img
-                  src={schoolLogo}
-                  alt={schoolNameEn}
-                  className="w-full h-full object-contain"
+        <div className="flex items-center gap-4 pb-3 border-b-2 border-[#0f4c75]">
+          <div className="w-16 h-16 flex-shrink-0 flex items-center justify-center">
+            {schoolLogo ? (
+              <img
+                src={schoolLogo}
+                alt={schoolNameEn}
+                className="w-full h-full object-contain"
+              />
+            ) : (
+              <svg viewBox="0 0 64 64" className="w-14 h-14" fill="none">
+                <circle cx="32" cy="32" r="28" fill="#e0f2fe" stroke="#0f4c75" strokeWidth="2.5" />
+                <path
+                  d="M32 22c-5-2-11-2-15 1v19c4-2 10-2 15 0 5-2 11-2 15 0V23c-4-3-10-3-15-1z"
+                  fill="#ffffff"
+                  stroke="#0f4c75"
+                  strokeWidth="1.75"
                 />
-              ) : (
-                <svg viewBox="0 0 64 64" className="w-12 h-12" fill="none">
-                  <path
-                    d="M32 18c-5-2-11-2-15 1v22c4-2 10-2 15 0 5-2 11-2 15 0V19c-4-3-10-3-15-1z"
-                    fill="#bae6fd"
-                    stroke="#0369a1"
-                    strokeWidth="1.75"
-                  />
-                  <path d="M32 18v23" stroke="#0369a1" strokeWidth="1.75" />
-                  <path
-                    d="M20 14l12-5 12 5-12 5-12-5z"
-                    fill="#0284c7"
-                    stroke="#0369a1"
-                    strokeWidth="1.2"
-                  />
-                  <circle cx="22" cy="22" r="1.5" fill="#f59e0b" />
-                  <circle cx="42" cy="22" r="1.5" fill="#10b981" />
-                  <circle cx="32" cy="19" r="1.5" fill="#ef4444" />
-                </svg>
-              )}
-            </div>
+                <path d="M32 22v20" stroke="#0f4c75" strokeWidth="1.75" />
+                <path
+                  d="M21 17l11-4.5L43 17l-11 4.5L21 17z"
+                  fill="#9e2a2b"
+                  stroke="#0f4c75"
+                  strokeWidth="1.2"
+                />
+              </svg>
+            )}
           </div>
 
-          {/* School Titles */}
-          <div className="flex-1 text-center pr-2">
+          <div className="flex-1 min-w-0">
             {schoolNameKm && (
-              <h2
-                className="text-lg sm:text-xl font-bold text-[#b91c1c] tracking-normal mb-0.5 leading-tight font-khmer"
+              <div
+                className="text-sm font-bold text-[#9e2a2b] leading-tight"
                 style={{
-                  fontFamily:
-                    "'Khmer OS Muol Light', 'Siemreap', 'Battambang', serif",
+                  fontFamily: "'Khmer OS Muol Light', 'Siemreap', 'Battambang', serif",
                 }}
               >
                 {schoolNameKm}
-              </h2>
+              </div>
             )}
-            <h3 className="text-base sm:text-lg font-bold text-[#b91c1c] font-serif tracking-tight">
+            <h2 className="text-xl font-extrabold text-[#9e2a2b] tracking-tight leading-tight">
               {schoolNameEn}
-            </h3>
-            {schoolAddress && (
-              <p className="text-[9px] text-slate-600 font-sans tracking-tight mt-0.5">
-                {schoolAddress} {schoolPhone ? `• Tel: ${schoolPhone}` : ""}
+            </h2>
+            {schoolMotto && (
+              <p className="text-[10px] font-bold text-[#0f4c75] tracking-wider uppercase mt-0.5">
+                {schoolMotto}
               </p>
             )}
+            <p className="text-[11px] text-slate-600 mt-0.5">
+              School Payment Receipt
+              {schoolAddress ? ` • ${schoolAddress}` : ""}
+              {schoolPhone ? ` • Tel: ${schoolPhone}` : ""}
+            </p>
           </div>
         </div>
 
         {/* Document Title */}
-        <div className="text-center my-5">
-          <h1 className="text-2xl font-bold text-[#dc2626] underline underline-offset-4 decoration-1 tracking-normal font-serif inline-block">
-            School Receipt
+        <div className="text-center my-4">
+          <h1 className="text-lg font-extrabold text-[#0f4c75] tracking-wide uppercase">
+            OFFICIAL SCHOOL RECEIPT
           </h1>
-          {receiptData.receiptNumber && (
-            <div className="text-[11px] text-slate-500 font-sans mt-0.5 font-medium">
-              No: {receiptData.receiptNumber}
-            </div>
-          )}
+          <p className="text-[10px] text-slate-500 mt-0.5">
+            Please retain this receipt for your records.
+          </p>
         </div>
 
-        {/* Student Metadata Information */}
-        <div className="space-y-1.5 text-xs text-slate-900 mb-6 font-serif">
-          <div className="flex items-center">
-            <span className="w-16 font-semibold text-slate-700">Name:</span>
-            <span className="font-bold text-slate-900">{receiptData.studentName}</span>
-          </div>
-          <div className="flex items-center">
-            <span className="w-16 font-semibold text-slate-700">Class:</span>
-            <span className="font-bold text-slate-900">{receiptData.className}</span>
-          </div>
-          {receiptData.level !== undefined && (
-            <div className="flex items-center">
-              <span className="w-16 font-semibold text-slate-700">Level:</span>
-              <span className="font-bold text-slate-900">{receiptData.level}</span>
+        {/* Metadata Grid */}
+        <div className="border border-slate-300 text-[11px] mb-4">
+          <div className="grid grid-cols-12 border-b border-slate-300">
+            <div className="col-span-7 px-2.5 py-1.5 border-r border-slate-300 flex items-center gap-1.5">
+              <span className="font-bold text-slate-800 whitespace-nowrap">Receipt No.:</span>
+              <span className="font-semibold text-slate-900 truncate">{receiptNumber}</span>
             </div>
-          )}
-          <div className="flex items-center">
-            <span className="w-16 font-semibold text-slate-700">Date:</span>
-            <span className="font-bold text-slate-900">{receiptData.date}</span>
+            <div className="col-span-5 px-2.5 py-1.5 flex items-center gap-1.5">
+              <span className="font-bold text-slate-800 whitespace-nowrap">Date:</span>
+              <span className="font-medium text-slate-900">{formattedDate}</span>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-12 border-b border-slate-300">
+            <div className="col-span-7 px-2.5 py-1.5 border-r border-slate-300 flex items-center gap-1.5">
+              <span className="font-bold text-slate-800 whitespace-nowrap">Student&apos;s Name:</span>
+              <span className="font-semibold text-slate-900 truncate">{studentName}</span>
+            </div>
+            <div className="col-span-5 px-2.5 py-1.5 flex items-center gap-1.5">
+              <span className="font-bold text-slate-800 whitespace-nowrap">Class:</span>
+              <span className="font-medium text-slate-900 truncate">{classNameValue}</span>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-12 border-b border-slate-300">
+            <div className="col-span-7 px-2.5 py-1.5 border-r border-slate-300 flex items-center gap-1.5">
+              <span className="font-bold text-slate-800 whitespace-nowrap">Level / Book:</span>
+              <span className="font-medium text-slate-900 truncate">{levelValue}</span>
+            </div>
+            <div className="col-span-5 px-2.5 py-1.5 flex items-center gap-1.5">
+              <span className="font-bold text-slate-800 whitespace-nowrap">Academic Year:</span>
+              <span className="font-medium text-slate-900">{academicYearValue}</span>
+            </div>
+          </div>
+
+          <div className="px-2.5 py-1.5 flex flex-wrap items-center gap-x-3 gap-y-1">
+            <span className="font-bold text-slate-800">Payment For:</span>
+            {PAYMENT_FOR_OPTIONS.map((opt) => (
+              <span key={opt.key} className="inline-flex items-center gap-1 text-slate-800">
+                <CheckboxIndicator checked={isCategoryChecked(opt.key, opt.keywords)} />
+                <span>{opt.label}</span>
+              </span>
+            ))}
           </div>
         </div>
 
-        {/* Receipt Line Items Table */}
-        <div className="border-t-2 border-b-2 border-slate-900 my-4">
-          <table className="w-full text-xs font-serif text-slate-900">
+        {/* Payment Details Table */}
+        <div className="mb-4">
+          <div className="text-[11px] font-extrabold text-[#164b73] uppercase tracking-wide mb-1.5">
+            PAYMENT DETAILS
+          </div>
+          <table className="w-full border-collapse border border-slate-300 text-[11px]">
             <thead>
-              <tr className="border-b border-slate-300">
-                <th className="py-2 text-left font-bold text-slate-900 w-1/2">
+              <tr
+                className="bg-[#164b73] text-white"
+                style={{
+                  backgroundColor: "#164b73",
+                  color: "#ffffff",
+                  WebkitPrintColorAdjust: "exact",
+                  printColorAdjust: "exact",
+                }}
+              >
+                <th
+                  className="py-2 px-2 text-center font-bold border-r border-[#6f94b5] w-10 bg-[#164b73] text-white"
+                  style={{ backgroundColor: "#164b73", color: "#ffffff" }}
+                >
+                  No.
+                </th>
+                <th
+                  className="py-2 px-2.5 text-center font-bold border-r border-[#6f94b5] bg-[#164b73] text-white"
+                  style={{ backgroundColor: "#164b73", color: "#ffffff" }}
+                >
                   Description
                 </th>
-                <th className="py-2 text-center font-bold text-slate-900 w-1/6">
-                  Quantity
+                <th
+                  className="py-2 px-2 text-center font-bold border-r border-[#6f94b5] w-12 bg-[#164b73] text-white"
+                  style={{ backgroundColor: "#164b73", color: "#ffffff" }}
+                >
+                  Qty.
                 </th>
-                <th className="py-2 text-right font-bold text-slate-900 w-1/6">
-                  Price
+                <th
+                  className="py-2 px-2.5 text-center font-bold border-r border-[#6f94b5] w-24 bg-[#164b73] text-white"
+                  style={{ backgroundColor: "#164b73", color: "#ffffff" }}
+                >
+                  Unit Price (USD)
                 </th>
-                <th className="py-2 text-right font-bold text-slate-900 w-1/6">
-                  Total
+                <th
+                  className="py-2 px-2.5 text-center font-bold w-24 bg-[#164b73] text-white"
+                  style={{ backgroundColor: "#164b73", color: "#ffffff" }}
+                >
+                  Amount (USD)
                 </th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
-              {receiptData.items.map((item, idx) => (
-                <tr key={idx} className="border-b border-slate-100">
-                  <td className="py-2.5 text-left text-slate-800 font-medium">
+            <tbody>
+              {items.map((item, idx) => (
+                <tr key={idx} className="border-b border-slate-300">
+                  <td className="py-2 px-2 text-center text-slate-700 border-r border-slate-300">
+                    {idx + 1}
+                  </td>
+                  <td className="py-2 px-2.5 text-left text-slate-900 font-medium border-r border-slate-300">
                     {item.description}
                   </td>
-                  <td className="py-2.5 text-center text-slate-800">
+                  <td className="py-2 px-2 text-center text-slate-800 border-r border-slate-300">
                     {item.quantity}
                   </td>
-                  <td className="py-2.5 text-right text-slate-800">
-                    {formatCurrency(item.price)}
+                  <td className="py-2 px-2.5 text-right text-slate-800 border-r border-slate-300">
+                    ${formatUsd(item.price)}
                   </td>
-                  <td className="py-2.5 text-right font-semibold text-slate-900">
-                    {formatCurrency(item.total)}
+                  <td className="py-2 px-2.5 text-right font-semibold text-slate-900">
+                    ${formatUsd(item.total)}
                   </td>
                 </tr>
               ))}
+              {invoice?.notes && (
+                <tr className="border-b border-slate-300 bg-slate-50/50">
+                  <td className="py-1.5 px-2 text-center text-slate-500 border-r border-slate-300" />
+                  <td
+                    colSpan={4}
+                    className="py-1.5 px-2.5 text-left text-[10px] text-slate-600 italic"
+                  >
+                    Additional: {invoice.notes}
+                  </td>
+                </tr>
+              )}
             </tbody>
           </table>
         </div>
 
-        {/* Financial Summary */}
-        <div className="flex justify-end mb-8 font-serif text-xs">
-          <div className="w-44 space-y-1.5">
-            <div className="flex justify-between items-center text-slate-900 font-bold">
-              <span>Total:</span>
-              <span>{formatCurrency(receiptData.total)}</span>
+        {/* Received By & Financial Summary */}
+        <div className="flex items-start justify-between gap-6 mb-4">
+          <div className="w-44 pt-1">
+            <div className="text-xs font-semibold text-slate-800 mb-10">
+              {signatureTitle}:
             </div>
-            {receiptData.discount > 0 && (
-              <div className="flex justify-between items-center text-slate-900 font-bold">
-                <span>Discount:</span>
-                <span>{formatCurrency(receiptData.discount)}</span>
-              </div>
+            {receivedBy && (
+              <div className="text-[11px] font-medium text-slate-900 mb-1">{receivedBy}</div>
             )}
-            <div className="flex justify-between items-center text-[#dc2626] font-bold pt-1">
-              <span>Subtotal:</span>
-              <span className="text-[#dc2626] font-bold">
-                {formatCurrency(receiptData.subtotal)}
-              </span>
+            <div className="border-b border-slate-400 w-full" />
+          </div>
+
+          <div className="w-60 text-[11px] space-y-1">
+            <div className="flex justify-between items-center px-2 py-0.5">
+              <span className="font-bold text-slate-800">Subtotal</span>
+              <span className="font-semibold text-slate-900">USD {formatUsd(subtotalAmount)}</span>
+            </div>
+            <div className="flex justify-between items-center px-2 py-0.5">
+              <span className="font-bold text-slate-800">Discount</span>
+              <span className="font-semibold text-slate-900">USD {formatUsd(discountAmount)}</span>
+            </div>
+            <div className="flex justify-between items-center px-2 py-1 border border-[#0f4c75] bg-[#f0f6fa]">
+              <span className="font-extrabold text-[#0f4c75]">TOTAL DUE</span>
+              <span className="font-extrabold text-[#0f4c75]">USD {formatUsd(totalDueAmount)}</span>
+            </div>
+            <div className="flex justify-between items-center px-2 py-0.5">
+              <span className="font-bold text-slate-800">Amount Paid</span>
+              <span className="font-semibold text-slate-900">USD {formatUsd(amountPaidValue)}</span>
+            </div>
+            <div className="flex justify-between items-center px-2 py-0.5">
+              <span className="font-bold text-slate-800">Balance</span>
+              <span className="font-semibold text-slate-900">USD {formatUsd(balanceValue)}</span>
             </div>
           </div>
         </div>
 
-        {/* Terms and Conditions & Signature */}
-        <div className="mt-8 flex items-start justify-between gap-6 font-serif text-xs">
-          <div className="flex-1">
-            <h4 className="font-bold text-slate-900 mb-2">Term &amp; Conditions</h4>
-            <ul className="space-y-1 text-slate-800 pl-4 list-disc marker:text-slate-600 text-[11px] leading-relaxed">
-              {terms.map((t, idx) => (
-                <li key={idx}>{t}</li>
-              ))}
-            </ul>
+        {/* Payment Method & Reference Box */}
+        <div className="border border-slate-300 bg-slate-50/70 text-[11px] mb-4">
+          <div className="px-2.5 py-1.5 border-b border-slate-300 flex flex-wrap items-center gap-x-3 gap-y-1">
+            <span className="font-bold text-slate-800">Payment Method:</span>
+            <span className="inline-flex items-center gap-1 text-slate-800">
+              <CheckboxIndicator checked={isCash} />
+              <span>Cash</span>
+            </span>
+            <span className="inline-flex items-center gap-1 text-slate-800">
+              <CheckboxIndicator checked={isBankTransfer} />
+              <span>ABA / Bank Transfer</span>
+            </span>
+            <span className="inline-flex items-center gap-1 text-slate-800">
+              <CheckboxIndicator checked={isOtherMethod} />
+              <span>
+                Other{isOtherMethod && paymentMethod ? `: ${paymentMethod}` : ""}
+              </span>
+            </span>
           </div>
-          <div className="w-36 text-center pt-2">
-            <div className="font-bold text-[11px] text-slate-800 mb-12">
-              {signatureTitle}
-            </div>
-            <div className="border-b border-dashed border-slate-400"></div>
+          <div className="px-2.5 py-1.5 flex items-center gap-1.5">
+            <span className="font-bold text-slate-800 whitespace-nowrap">
+              Transaction / Reference No. (if applicable):
+            </span>
+            <span className="font-medium text-slate-900 truncate">
+              {referenceNumber || "—"}
+            </span>
+          </div>
+        </div>
+
+        {/* Acknowledgement Footer */}
+        <div className="pt-1">
+          <h4 className="text-[10px] font-extrabold text-[#0f4c75] uppercase tracking-wide mb-1">
+            ACKNOWLEDGEMENT
+          </h4>
+          <div className="space-y-1 text-[10px] text-slate-600 leading-relaxed">
+            {acknowledgementLines.map((line, idx) => (
+              <p key={idx}>{line}</p>
+            ))}
           </div>
         </div>
       </div>

@@ -334,7 +334,15 @@ export const StudentPaymentTracker: FC<StudentPaymentTrackerProps> = ({
                             setReceiptDataForPrint({
                               studentName: `${student.firstName} ${student.lastName}`,
                               className: student.primaryClass?.name || "General English",
-                              level: "5",
+                              level:
+                                [
+                                  student.primaryClass?.gradeLevel,
+                                  student.primaryClass?.program?.books?.join(", "),
+                                ]
+                                  .filter(Boolean)
+                                  .join(" / ") || undefined,
+                              academicYear:
+                                student.primaryClass?.academicYear || String(p.billingYear),
                               date: p.paidAt
                                 ? new Date(p.paidAt).toLocaleDateString("en-GB", {
                                     day: "2-digit",

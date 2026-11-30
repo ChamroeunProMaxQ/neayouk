@@ -1,7 +1,11 @@
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
-import { PaymentStatusEnum, PaymentMethodEnum } from '@repo/contracts';
+import {
+  ClassEnrollmentStatusEnum,
+  PaymentStatusEnum,
+  PaymentMethodEnum,
+} from '@repo/contracts';
 import { StudentPayment } from '@src/student/entity/student-payment.entity.js';
 import { PaymentItem } from '@src/student/entity/payment-item.entity.js';
 import { FeeStructure } from './entity/fee-structure.entity.js';
@@ -57,7 +61,11 @@ export class InvoiceService {
     const qb = this.paymentRepo
       .createQueryBuilder('p')
       .leftJoinAndSelect('p.student', 'student')
+      .leftJoinAndSelect('student.enrollments', 'enrollments')
+      .leftJoinAndSelect('enrollments.class', 'enrolledClass')
+      .leftJoinAndSelect('enrolledClass.program', 'enrolledProgram')
       .leftJoinAndSelect('p.class', 'class')
+      .leftJoinAndSelect('class.program', 'classProgram')
       .leftJoinAndSelect('p.items', 'items');
 
     applyBranchScoping(qb, 'p', currentUser, (query as any).branchId);
@@ -99,7 +107,15 @@ export class InvoiceService {
   async findOne(id: number) {
     const entity = await this.paymentRepo.findOne({
       where: { id },
-      relations: ['student', 'class', 'items'],
+      relations: [
+        'student',
+        'student.enrollments',
+        'student.enrollments.class',
+        'student.enrollments.class.program',
+        'class',
+        'class.program',
+        'items',
+      ],
     });
 
     if (!entity) {
@@ -110,7 +126,10 @@ export class InvoiceService {
   }
 
   async create(dto: CreateInvoiceDto, currentUser?: AuthContext) {
-    const student = await this.studentRepo.findOne({ where: { id: dto.studentId } });
+    const student = await this.studentRepo.findOne({
+      where: { id: dto.studentId },
+      relations: ['enrollments'],
+    });
     if (!student) {
       throw new NotFoundException(`Student with ID ${dto.studentId} not found`);
     }
@@ -119,13 +138,14 @@ export class InvoiceService {
     const discountAmount = Number(dto.discountAmount ?? 0);
     const totalAmount = Math.max(0, subtotal - discountAmount);
     const paymentNumber = await this.generateInvoiceNumber(dto.billingYear, dto.billingMonth);
+    const resolvedClassId = dto.classId ?? this.resolvePrimaryClassId(student);
 
     const payment = this.paymentRepo.create({
       paymentNumber,
       receiptNumber: paymentNumber,
       branchId: student.branchId ?? resolveBranchId(currentUser, (dto as any).branchId),
       studentId: dto.studentId,
-      classId: dto.classId ?? null,
+      classId: resolvedClassId,
       billingYear: dto.billingYear,
       billingMonth: dto.billingMonth,
       subtotal,
@@ -160,7 +180,10 @@ export class InvoiceService {
     let students: Student[] = [];
 
     if (dto.studentIds && dto.studentIds.length > 0) {
-      students = await this.studentRepo.findBy({ id: In(dto.studentIds) });
+      students = await this.studentRepo.find({
+        where: { id: In(dto.studentIds) },
+        relations: ['enrollments'],
+      });
     } else if (dto.classId) {
       const classEntities = await this.studentRepo
         .createQueryBuilder('student')
@@ -216,7 +239,7 @@ export class InvoiceService {
         receiptNumber: paymentNumber,
         branchId: student.branchId ?? resolveBranchId(currentUser, (dto as any).branchId),
         studentId: student.id,
-        classId: dto.classId ?? null,
+        classId: dto.classId ?? this.resolvePrimaryClassId(student),
         billingYear: dto.billingYear,
         billingMonth: dto.billingMonth,
         subtotal,
@@ -358,6 +381,19 @@ export class InvoiceService {
       message: 'Payment reminder sent successfully',
       reminderId: reminder.id,
     };
+  }
+
+  private resolvePrimaryClassId(student: Student): number | null {
+    const enrollments = student.enrollments ?? [];
+    const primary =
+      enrollments.find(
+        (e) =>
+          Boolean(e.isPrimary) &&
+          e.status === ClassEnrollmentStatusEnum.ENROLLED,
+      ) ??
+      enrollments.find((e) => e.status === ClassEnrollmentStatusEnum.ENROLLED) ??
+      enrollments[0];
+    return primary?.classId ?? null;
   }
 
   private async generateInvoiceNumber(year: number, month: number): Promise<string> {

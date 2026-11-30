@@ -1,5 +1,5 @@
 import { FC, useRef } from "react";
-import { Printer, X } from "lucide-react";
+import { Printer } from "lucide-react";
 import { type StudentInvoiceAttribute } from "@repo/contracts";
 import {
   Dialog,
@@ -33,7 +33,7 @@ export const InvoiceDetailDialog: FC<InvoiceDetailDialogProps> = ({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[95vh] max-w-xl p-0 overflow-hidden sm:rounded-2xl bg-white border border-slate-200 shadow-2xl">
         {/* Clean Light Modal Header */}
-        <DialogHeader className="flex flex-row items-center justify-between border-b border-slate-100 bg-slate-50/80 px-6 py-3.5 print:hidden">
+        <DialogHeader className="flex flex-row items-center justify-between border-b border-slate-100 bg-slate-50/80 pl-6 pr-12 py-3.5 print:hidden">
           <DialogTitle className="text-sm font-bold text-slate-800 flex items-center gap-2">
             Official School Receipt #{invoice.invoiceNumber}
           </DialogTitle>
@@ -47,15 +47,6 @@ export const InvoiceDetailDialog: FC<InvoiceDetailDialogProps> = ({
             >
               <Printer className="h-3.5 w-3.5 text-slate-600" />
               Print (A5 Size)
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              onClick={() => onOpenChange(false)}
-              className="h-8 w-8 text-slate-400 hover:text-slate-600 rounded-full"
-            >
-              <X className="h-4 w-4" />
             </Button>
           </div>
         </DialogHeader>

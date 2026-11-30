@@ -111,7 +111,14 @@ export const RecordPaymentDialog: FC<RecordPaymentDialogProps> = ({
             setReceiptDataForPrint({
               studentName: `${student.firstName} ${student.lastName}`,
               className: student.primaryClass?.name || "General English",
-              level: "5",
+              level:
+                [
+                  student.primaryClass?.gradeLevel,
+                  student.primaryClass?.program?.books?.join(", "),
+                ]
+                  .filter(Boolean)
+                  .join(" / ") || undefined,
+              academicYear: student.primaryClass?.academicYear || String(billingYear),
               date: new Date().toLocaleDateString("en-GB", {
                 day: "2-digit",
                 month: "2-digit",

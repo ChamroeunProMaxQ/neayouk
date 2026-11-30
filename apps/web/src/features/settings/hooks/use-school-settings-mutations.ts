@@ -48,12 +48,7 @@ export function useUploadSchoolLogoMutation() {
 
       const response = await apiClient.post<ResponseDto<SchoolProfileDto>>(
         API_ROUTE.SETTING.UPLOAD_LOGO,
-        formData,
-        {
-          headers: {
-            "Content-Type": "multipart/form-data",
-          },
-        }
+        formData
       );
       return response.data.data as SchoolProfileDto;
     },

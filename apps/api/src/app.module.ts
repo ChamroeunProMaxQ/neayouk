@@ -31,6 +31,7 @@ import { ReportModule } from '@src/report/report.module.js';
 import { SettingModule } from '@src/setting/setting.module.js';
 import { caslConfig } from '@src/common/config/casl.config.js';
 import { envModuelConfig } from '@src/common/config/env.config.js';
+import { R2StorageModule } from '@src/common/storage/r2-storage.module.js';
 import { typeOrmConfig } from './common/config/orm.config.js';
 
 @Module({
@@ -38,6 +39,7 @@ import { typeOrmConfig } from './common/config/orm.config.js';
     envModuelConfig,
     caslConfig,
     typeOrmConfig,
+    R2StorageModule,
     BranchModule,
     UserModule,
     RoleModule,

@@ -1,6 +1,7 @@
 import { BranchStatusEnum } from '@repo/contracts';
 import { randomUUID } from 'node:crypto';
 import {
+  AfterLoad,
   BeforeInsert,
   Column,
   CreateDateColumn,
@@ -10,6 +11,7 @@ import {
   PrimaryGeneratedColumn,
   UpdateDateColumn,
 } from 'typeorm';
+import { envConfig } from '@src/common/config/env.config.js';
 import { User } from '@src/user/entity/user.entity.js';
 
 @Entity({ name: 'branches' })
@@ -95,5 +97,19 @@ export class Branch {
     if (!this.status) {
       this.status = BranchStatusEnum.ACTIVE;
     }
+  }
+
+  @AfterLoad()
+  resolveLogoUrl() {
+    if (!this.logoUrl || /^https?:\/\//i.test(this.logoUrl)) {
+      return;
+    }
+
+    const baseUrl =
+      process.env.STORAGE_PUBLIC_URL ?? envConfig.STORAGE_PUBLIC_URL;
+    if (!baseUrl) {
+      return;
+    }
+    this.logoUrl = `${baseUrl.replace(/\/+$/, '')}/${this.logoUrl.replace(/^\/+/, '')}`;
   }
 }

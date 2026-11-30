@@ -140,10 +140,7 @@ describe("SchoolLogoUploader", () => {
     await waitFor(() => {
       expect(postSpy).toHaveBeenCalledWith(
         expect.stringContaining("/settings/logo"),
-        expect.any(FormData),
-        expect.objectContaining({
-          headers: { "Content-Type": "multipart/form-data" },
-        })
+        expect.any(FormData)
       );
     });
 

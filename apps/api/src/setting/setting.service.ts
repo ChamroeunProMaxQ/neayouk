@@ -6,8 +6,7 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { existsSync, mkdirSync, unlinkSync, writeFileSync } from 'node:fs';
-import { extname, join } from 'node:path';
+import { extname } from 'node:path';
 import type { MemoryStoredFile } from 'nestjs-form-data';
 import {
   type SchoolProfileDto,
@@ -27,6 +26,7 @@ import {
 } from '@src/common/helper/crypto.helper.js';
 import { BranchIntegration } from './entity/branch-integration.entity.js';
 import { TelegramService } from './telegram.service.js';
+import { R2StorageService } from '@src/common/storage/r2-storage.service.js';
 
 @Injectable()
 export class SettingService {
@@ -38,6 +38,7 @@ export class SettingService {
     private readonly integrationRepo: Repository<BranchIntegration>,
 
     private readonly telegramService: TelegramService,
+    private readonly storageService: R2StorageService,
   ) {}
 
   private async resolveBranchId(currentUser?: AuthContext): Promise<number> {
@@ -144,32 +145,22 @@ export class SettingService {
       throw new BadRequestException('Valid logo image file is required');
     }
 
-    const uploadsDir = join(process.cwd(), 'uploads', 'logos');
-    if (!existsSync(uploadsDir)) {
-      mkdirSync(uploadsDir, { recursive: true });
-    }
-
     // Clean up old file if exists
     if (branch.logoUrl) {
-      const oldFilename = branch.logoUrl.replace('/uploads/logos/', '');
-      const oldFilePath = join(uploadsDir, oldFilename);
-      if (existsSync(oldFilePath)) {
-        try {
-          unlinkSync(oldFilePath);
-        } catch {
-          // Ignore unlink errors
-        }
-      }
+      await this.storageService.deleteFile(branch.logoUrl);
     }
 
     const rawExt = extname(file.originalName || '') || '.png';
     const ext = rawExt.startsWith('.') ? rawExt : `.${rawExt}`;
-    const filename = `branch-${branchId}-${Date.now()}${ext}`;
-    const filePath = join(uploadsDir, filename);
+    const key = `logos/branch-${branchId}-${Date.now()}${ext}`;
 
-    writeFileSync(filePath, file.buffer);
+    const uploaded = await this.storageService.uploadBuffer(
+      file.buffer,
+      key,
+      file.mimeType,
+    );
 
-    branch.logoUrl = `/uploads/logos/${filename}`;
+    branch.logoUrl = uploaded.url;
     await this.branchRepo.save(branch);
 
     return this.getSchoolProfile(currentUser);
@@ -183,15 +174,7 @@ export class SettingService {
     }
 
     if (branch.logoUrl) {
-      const oldFilename = branch.logoUrl.replace('/uploads/logos/', '');
-      const oldFilePath = join(process.cwd(), 'uploads', 'logos', oldFilename);
-      if (existsSync(oldFilePath)) {
-        try {
-          unlinkSync(oldFilePath);
-        } catch {
-          // Ignore unlink errors
-        }
-      }
+      await this.storageService.deleteFile(branch.logoUrl);
     }
 
     branch.logoUrl = null;

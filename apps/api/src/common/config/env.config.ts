@@ -39,6 +39,11 @@ export const envConfig = {
   DB_NAME: resolveEnv<string>('DB_NAME'),
   JWT_SECRET: resolveEnv<string>('JWT_SECRET'),
   JWT_EXPIRES_IN: resolveEnv<number>('JWT_EXPIRES_IN'),
+  R2_ACCOUNT_ID: resolveEnv<string>('R2_ACCOUNT_ID'),
+  S3_ACCESS_KEY: resolveEnv<string>('S3_ACCESS_KEY'),
+  S3_SECRET_KEY: resolveEnv<string>('S3_SECRET_KEY'),
+  R2_BUCKET_NAME: resolveEnv<string>('R2_BUCKET_NAME'),
+  STORAGE_PUBLIC_URL: resolveEnv<string>('STORAGE_PUBLIC_URL'),
 };
 
 export const envModuelConfig = ConfigModule.forRoot({

@@ -72,6 +72,7 @@ export function SchoolLogoUploader({
 
   const onFileInputChange = (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = "";
     if (file) {
       handleValidateAndSelect(file);
     }

@@ -4,6 +4,7 @@ import { Repository } from 'typeorm';
 import {
   PaymentStatusEnum,
   ExpenseStatusEnum,
+  FeeCategoryEnum,
   type FinancialReportQueryDto,
   type FinancialReportSummaryDto,
 } from '@repo/contracts';
@@ -179,11 +180,11 @@ export class FinancialReportService {
       };
     });
 
-    // 6. Revenue by Category
+    // 6. Revenue by Category & Expected School Income Breakdown
     const itemQb = this.paymentItemRepo
       .createQueryBuilder('item')
       .leftJoinAndSelect('item.feeStructure', 'feeStructure')
-      .innerJoin('item.payment', 'p')
+      .innerJoinAndSelect('item.payment', 'p')
       .where('p.created_at >= :start AND p.created_at <= :end', {
         start: `${range.startDate} 00:00:00`,
         end: `${range.endDate} 23:59:59`,
@@ -202,11 +203,53 @@ export class FinancialReportService {
 
     const items = await itemQb.getMany();
 
+    let expectedSchoolFee = 0;
+    let expectedBook = 0;
+    let expectedOther = 0;
+    const itemizedPaymentIds = new Set<number>();
+
     const revenueCatMap = new Map<string, number>();
     items.forEach((it) => {
       const cat = it.feeStructure?.category || 'OTHER';
-      revenueCatMap.set(cat, (revenueCatMap.get(cat) || 0) + Number(it.amount || 0));
+      const amt = Number(it.amount || 0);
+      revenueCatMap.set(cat, (revenueCatMap.get(cat) || 0) + amt);
+
+      if (it.payment?.status === PaymentStatusEnum.WAIVED) {
+        return;
+      }
+
+      const pid = it.paymentId ?? it.payment?.id;
+      if (pid !== undefined && pid !== null) {
+        itemizedPaymentIds.add(pid);
+      }
+
+      if (cat === FeeCategoryEnum.TUITION) {
+        expectedSchoolFee += amt;
+      } else if (cat === FeeCategoryEnum.BOOK) {
+        expectedBook += amt;
+      } else {
+        expectedOther += amt;
+      }
     });
+
+    allPayments.forEach((p) => {
+      if (p.status !== PaymentStatusEnum.WAIVED && !itemizedPaymentIds.has(p.id)) {
+        expectedOther += Number(p.totalAmount || 0);
+      }
+    });
+
+    const expectedIncome = {
+      schoolFee: Math.round(expectedSchoolFee),
+      book: Math.round(expectedBook),
+      other: Math.round(expectedOther),
+      total: Math.round(expectedSchoolFee + expectedBook + expectedOther),
+    };
+
+    const totalOperationalExpense = Math.round(totalExpenses);
+    const totalStaffSalary = Math.round(totalPayroll);
+    const totalExpense = Math.round(totalExpenses + totalPayroll);
+    const finalProfit = Math.round(expectedIncome.total - totalExpense);
+    const actualProfit = Math.round(totalRevenue - totalExpense);
 
     const revenueTotalCat = Array.from(revenueCatMap.values()).reduce((a, b) => a + b, 0) || totalRevenue || 1;
     const revenueByCategory = Array.from(revenueCatMap.entries()).map(([category, amount]) => ({
@@ -254,10 +297,16 @@ export class FinancialReportService {
     }));
 
     return {
+      expectedIncome,
       totalRevenue: Math.round(totalRevenue),
       totalOutstanding: Math.round(totalOutstanding),
-      totalExpenses: Math.round(totalExpenses),
-      totalPayroll: Math.round(totalPayroll),
+      totalExpenses: totalOperationalExpense,
+      totalOperationalExpense,
+      totalPayroll: totalStaffSalary,
+      totalStaffSalary,
+      totalExpense,
+      finalProfit,
+      actualProfit,
       netOperatingMargin: Math.round(netOperatingMargin),
       collectionRate,
       previousPeriodRevenue: Math.round(previousPeriodRevenue),

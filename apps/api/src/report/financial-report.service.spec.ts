@@ -1,5 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { PaymentStatusEnum, ExpenseStatusEnum, ReportDatePresetEnum } from '@repo/contracts';
+import {
+  PaymentStatusEnum,
+  ExpenseStatusEnum,
+  ReportDatePresetEnum,
+  FeeCategoryEnum,
+} from '@repo/contracts';
 import { FinancialReportService } from './financial-report.service.js';
 
 describe('FinancialReportService (Unit)', () => {
@@ -75,13 +80,37 @@ describe('FinancialReportService (Unit)', () => {
     ];
 
     const mockPaymentItems = [
-      { id: 1, feeStructure: { category: 'TUITION' }, title: 'Tuition Fee', amount: 800 },
+      {
+        id: 1,
+        paymentId: 1,
+        payment: { id: 1, status: PaymentStatusEnum.PAID },
+        feeStructure: { category: FeeCategoryEnum.TUITION },
+        title: 'Tuition Fee',
+        amount: 800,
+      },
+      {
+        id: 2,
+        paymentId: 2,
+        payment: { id: 2, status: PaymentStatusEnum.PARTIAL },
+        feeStructure: { category: FeeCategoryEnum.BOOK },
+        title: 'Textbook Bundle',
+        amount: 150,
+      },
+      {
+        id: 3,
+        paymentId: 2,
+        payment: { id: 2, status: PaymentStatusEnum.PARTIAL },
+        feeStructure: { category: FeeCategoryEnum.UNIFORM },
+        title: 'School Uniform',
+        amount: 50,
+      },
     ];
 
     const createQbMock = (data: any) => ({
       where: vi.fn().mockReturnThis(),
       andWhere: vi.fn().mockReturnThis(),
       innerJoin: vi.fn().mockReturnThis(),
+      innerJoinAndSelect: vi.fn().mockReturnThis(),
       leftJoinAndSelect: vi.fn().mockReturnThis(),
       getMany: vi.fn().mockResolvedValue(data),
     });
@@ -93,13 +122,90 @@ describe('FinancialReportService (Unit)', () => {
 
     const result = await service.getSummary({ preset: ReportDatePresetEnum.THIS_MONTH });
 
+    expect(result.expectedIncome).toEqual({
+      schoolFee: 800,
+      book: 150,
+      other: 50,
+      total: 1000,
+    });
     expect(result.totalRevenue).toBe(800);
     expect(result.totalOutstanding).toBe(200);
     expect(result.totalExpenses).toBe(200);
+    expect(result.totalOperationalExpense).toBe(200);
     expect(result.totalPayroll).toBe(400);
+    expect(result.totalStaffSalary).toBe(400);
+    expect(result.totalExpense).toBe(600);
+    expect(result.finalProfit).toBe(400); // 1000 - 600
+    expect(result.actualProfit).toBe(200); // 800 - 600
     expect(result.netOperatingMargin).toBe(200); // 800 - (200 + 400)
     expect(result.totalInvoicesCount).toBe(2);
     expect(result.paidInvoicesCount).toBe(1);
+  });
+
+  it('should exclude WAIVED invoices, handle null feeStructure, fallback unitemized invoices, and allow negative profit', async () => {
+    const createQbMock = (data: any) => ({
+      where: vi.fn().mockReturnThis(),
+      andWhere: vi.fn().mockReturnThis(),
+      innerJoin: vi.fn().mockReturnThis(),
+      innerJoinAndSelect: vi.fn().mockReturnThis(),
+      leftJoinAndSelect: vi.fn().mockReturnThis(),
+      getMany: vi.fn().mockResolvedValue(data),
+    });
+
+    const mockPayments = [
+      { id: 1, amountPaid: 100, amountDue: 0, totalAmount: 100, status: PaymentStatusEnum.PAID, createdAt: new Date('2026-02-15') },
+      { id: 2, amountPaid: 0, amountDue: 0, totalAmount: 500, status: PaymentStatusEnum.WAIVED, createdAt: new Date('2026-02-15') },
+      { id: 3, amountPaid: 0, amountDue: 250, totalAmount: 250, status: PaymentStatusEnum.UNPAID, createdAt: new Date('2026-02-16') },
+    ];
+    const mockPaymentItems = [
+      { id: 1, paymentId: 1, payment: { id: 1, status: PaymentStatusEnum.PAID }, feeStructure: null, amount: 100 },
+      { id: 2, paymentId: 2, payment: { id: 2, status: PaymentStatusEnum.WAIVED }, feeStructure: { category: FeeCategoryEnum.TUITION }, amount: 500 },
+    ];
+    const mockExpenses = [{ id: 1, amount: 600, category: 'UTILITIES', status: ExpenseStatusEnum.PAID, expenseDate: '2026-02-10' }];
+    const mockPayrolls = [{ id: 1, year: 2026, month: 2, netSalary: 400, status: 'PAID', createdAt: new Date('2026-02-28') }];
+
+    mockPaymentRepo.createQueryBuilder.mockReturnValue(createQbMock(mockPayments));
+    mockExpenseRepo.createQueryBuilder.mockReturnValue(createQbMock(mockExpenses));
+    mockPayrollRepo.createQueryBuilder.mockReturnValue(createQbMock(mockPayrolls));
+    mockPaymentItemRepo.createQueryBuilder.mockReturnValue(createQbMock(mockPaymentItems));
+
+    const result = await service.getSummary({ preset: ReportDatePresetEnum.THIS_MONTH });
+
+    // Payment 1 has null feeStructure (100 -> other), Payment 2 is WAIVED (excluded), Payment 3 has no items (250 -> other fallback)
+    expect(result.expectedIncome).toEqual({
+      schoolFee: 0,
+      book: 0,
+      other: 350,
+      total: 350,
+    });
+    expect(result.totalExpense).toBe(1000);
+    expect(result.finalProfit).toBe(-650);
+    expect(result.actualProfit).toBe(-900);
+  });
+
+  it('should return zeros without NaN when period has no records', async () => {
+    const createQbMock = (data: any) => ({
+      where: vi.fn().mockReturnThis(),
+      andWhere: vi.fn().mockReturnThis(),
+      innerJoin: vi.fn().mockReturnThis(),
+      innerJoinAndSelect: vi.fn().mockReturnThis(),
+      leftJoinAndSelect: vi.fn().mockReturnThis(),
+      getMany: vi.fn().mockResolvedValue(data),
+    });
+
+    mockPaymentRepo.createQueryBuilder.mockReturnValue(createQbMock([]));
+    mockExpenseRepo.createQueryBuilder.mockReturnValue(createQbMock([]));
+    mockPayrollRepo.createQueryBuilder.mockReturnValue(createQbMock([]));
+    mockPaymentItemRepo.createQueryBuilder.mockReturnValue(createQbMock([]));
+
+    const result = await service.getSummary({ preset: ReportDatePresetEnum.THIS_MONTH });
+
+    expect(result.expectedIncome).toEqual({ schoolFee: 0, book: 0, other: 0, total: 0 });
+    expect(result.totalOperationalExpense).toBe(0);
+    expect(result.totalStaffSalary).toBe(0);
+    expect(result.totalExpense).toBe(0);
+    expect(result.finalProfit).toBe(0);
+    expect(result.actualProfit).toBe(0);
   });
 
   it('should generate CSV export of combined transaction ledgers', async () => {

@@ -331,14 +331,19 @@ export const StudentPaymentTracker: FC<StudentPaymentTrackerProps> = ({
                             const grossFee = Number(student.primaryClass?.monthlyFee || p.amountPaid || 16);
                             const discountVal = Number(p.discountApplied || student.discount || 0);
                             const netPaid = Number(p.amountPaid || 0);
+                            const primaryProgram = student.primaryClass?.program;
+                            const programBooks =
+                              typeof primaryProgram === "object" &&
+                              primaryProgram !== null &&
+                              Array.isArray(primaryProgram.books)
+                                ? primaryProgram.books.join(", ")
+                                : undefined;
+
                             setReceiptDataForPrint({
                               studentName: `${student.firstName} ${student.lastName}`,
                               className: student.primaryClass?.name || "General English",
                               level:
-                                [
-                                  student.primaryClass?.gradeLevel,
-                                  student.primaryClass?.program?.books?.join(", "),
-                                ]
+                                [student.primaryClass?.gradeLevel, programBooks]
                                   .filter(Boolean)
                                   .join(" / ") || undefined,
                               academicYear:

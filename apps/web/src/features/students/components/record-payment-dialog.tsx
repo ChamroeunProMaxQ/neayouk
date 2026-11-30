@@ -108,14 +108,19 @@ export const RecordPaymentDialog: FC<RecordPaymentDialogProps> = ({
         onSuccess: () => {
           onSuccess?.();
           if (printReceipt) {
+            const primaryProgram = student.primaryClass?.program;
+            const programBooks =
+              typeof primaryProgram === "object" &&
+              primaryProgram !== null &&
+              Array.isArray(primaryProgram.books)
+                ? primaryProgram.books.join(", ")
+                : undefined;
+
             setReceiptDataForPrint({
               studentName: `${student.firstName} ${student.lastName}`,
               className: student.primaryClass?.name || "General English",
               level:
-                [
-                  student.primaryClass?.gradeLevel,
-                  student.primaryClass?.program?.books?.join(", "),
-                ]
+                [student.primaryClass?.gradeLevel, programBooks]
                   .filter(Boolean)
                   .join(" / ") || undefined,
               academicYear: student.primaryClass?.academicYear || String(billingYear),

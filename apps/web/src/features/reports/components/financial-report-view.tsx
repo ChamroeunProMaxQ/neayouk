@@ -6,8 +6,8 @@ import {
   Download,
   Printer,
   Calendar,
-  AlertCircle,
-  CheckCircle2,
+  Users,
+  Receipt,
   Wallet,
 } from 'lucide-react';
 import { ReportDatePresetEnum, API_ROUTE } from '@repo/contracts';
@@ -61,6 +61,25 @@ export const FinancialReportView: FC = () => {
   const handlePrint = () => {
     window.print();
   };
+
+  const formatCurrency = (amount: number) => {
+    const rounded = Math.round(amount);
+    return rounded < 0
+      ? `-$${Math.abs(rounded).toLocaleString()}`
+      : `$${rounded.toLocaleString()}`;
+  };
+
+  const expectedIncome = summary?.expectedIncome ?? {
+    schoolFee: 0,
+    book: 0,
+    other: 0,
+    total: 0,
+  };
+  const operationalExpense = summary?.totalOperationalExpense ?? summary?.totalExpenses ?? 0;
+  const staffSalary = summary?.totalStaffSalary ?? summary?.totalPayroll ?? 0;
+  const totalExpense = summary?.totalExpense ?? operationalExpense + staffSalary;
+  const finalProfit = summary?.finalProfit ?? expectedIncome.total - totalExpense;
+  const actualProfit = summary?.actualProfit ?? (summary?.totalRevenue ?? 0) - totalExpense;
 
   return (
     <div className="space-y-6">
@@ -145,12 +164,12 @@ export const FinancialReportView: FC = () => {
       {/* Top Metric KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
         <ReportKpiCard
-          title="Total Revenue"
-          value={isLoading ? '...' : `$${(summary?.totalRevenue ?? 0).toLocaleString()}`}
-          subtitle={`${summary?.paidInvoicesCount ?? 0} invoices settled`}
+          title="Expected School Income"
+          value={isLoading ? '...' : formatCurrency(expectedIncome.total)}
+          subtitle={`School Fee: ${formatCurrency(expectedIncome.schoolFee)} • Book: ${formatCurrency(expectedIncome.book)}`}
           trend={
             summary?.revenueGrowthRate !== undefined
-              ? { value: summary.revenueGrowthRate, label: 'vs. prev period', isPositive: summary.revenueGrowthRate >= 0 }
+              ? { value: summary.revenueGrowthRate, label: 'collected vs. prev', isPositive: summary.revenueGrowthRate >= 0 }
               : undefined
           }
           icon={<DollarSign className="w-4 h-4" />}
@@ -159,42 +178,128 @@ export const FinancialReportView: FC = () => {
         />
 
         <ReportKpiCard
-          title="Outstanding Fees"
-          value={isLoading ? '...' : `$${(summary?.totalOutstanding ?? 0).toLocaleString()}`}
-          subtitle={`${(summary?.unpaidInvoicesCount ?? 0) + (summary?.overdueInvoicesCount ?? 0)} pending invoices`}
-          icon={<AlertCircle className="w-4 h-4" />}
+          title="Operational Expense"
+          value={isLoading ? '...' : formatCurrency(operationalExpense)}
+          subtitle="Approved & paid school expenses"
+          icon={<Receipt className="w-4 h-4" />}
           iconBgColor="bg-amber-50"
           iconColor="text-amber-600"
         />
 
         <ReportKpiCard
-          title="Operating Costs"
-          value={isLoading ? '...' : `$${((summary?.totalExpenses ?? 0) + (summary?.totalPayroll ?? 0)).toLocaleString()}`}
-          subtitle={`Expenses: $${(summary?.totalExpenses ?? 0).toLocaleString()} | Payroll: $${(summary?.totalPayroll ?? 0).toLocaleString()}`}
+          title="Total Staff Salary"
+          value={isLoading ? '...' : formatCurrency(staffSalary)}
+          subtitle="Disbursed staff payroll"
+          icon={<Users className="w-4 h-4" />}
+          iconBgColor="bg-violet-50"
+          iconColor="text-violet-600"
+        />
+
+        <ReportKpiCard
+          title="Total Expense"
+          value={isLoading ? '...' : formatCurrency(totalExpense)}
+          subtitle="Operational + Staff Salary"
           icon={<CreditCard className="w-4 h-4" />}
           iconBgColor="bg-rose-50"
           iconColor="text-rose-600"
         />
 
         <ReportKpiCard
-          title="Net Operating Margin"
-          value={isLoading ? '...' : `$${(summary?.netOperatingMargin ?? 0).toLocaleString()}`}
-          subtitle={
-            (summary?.netOperatingMargin ?? 0) >= 0 ? 'Operating at surplus' : 'Operating at deficit'
-          }
+          title="Final Profit"
+          value={isLoading ? '...' : formatCurrency(finalProfit)}
+          subtitle={`Actual Cash Profit: ${formatCurrency(actualProfit)}`}
           icon={<TrendingUp className="w-4 h-4" />}
-          iconBgColor={(summary?.netOperatingMargin ?? 0) >= 0 ? 'bg-emerald-50' : 'bg-rose-50'}
-          iconColor={(summary?.netOperatingMargin ?? 0) >= 0 ? 'text-emerald-600' : 'text-rose-600'}
+          iconBgColor={finalProfit >= 0 ? 'bg-emerald-50' : 'bg-rose-50'}
+          iconColor={finalProfit >= 0 ? 'text-emerald-600' : 'text-rose-600'}
         />
+      </div>
 
-        <ReportKpiCard
-          title="Collection Rate"
-          value={isLoading ? '...' : `${summary?.collectionRate ?? 0}%`}
-          subtitle="Billed vs Collected velocity"
-          icon={<CheckCircle2 className="w-4 h-4" />}
-          iconBgColor="bg-sky-50"
-          iconColor="text-sky-600"
-        />
+      {/* Financial Summary (P&L Breakdown) */}
+      <div className="bg-white p-5 rounded-2xl border border-slate-100 shadow-xs">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+          <div>
+            <h2 className="text-sm font-bold text-slate-800">Financial Summary (Expected vs. Collected)</h2>
+            <p className="text-xs text-slate-400">
+              Breakdown of expected school income, expenses, staff salaries, and profit
+            </p>
+          </div>
+          <div className="text-xs font-semibold text-slate-600 bg-slate-50 px-3 py-1.5 rounded-lg border border-slate-100">
+            Collected: <span className="text-slate-900">{formatCurrency(summary?.totalRevenue ?? 0)}</span>{' '}
+            ({summary?.collectionRate ?? 0}% of billed) • Outstanding:{' '}
+            <span className="text-amber-600">{formatCurrency(summary?.totalOutstanding ?? 0)}</span>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
+          {/* Income Breakdown */}
+          <div className="p-4 rounded-xl bg-slate-50/70 border border-slate-100 space-y-2">
+            <div className="font-bold text-slate-700 uppercase tracking-wider text-[11px]">
+              Expected School Income
+            </div>
+            <div className="flex justify-between text-slate-600">
+              <span>School Fee (Tuition)</span>
+              <span className="font-semibold text-slate-800">{formatCurrency(expectedIncome.schoolFee)}</span>
+            </div>
+            <div className="flex justify-between text-slate-600">
+              <span>Book</span>
+              <span className="font-semibold text-slate-800">{formatCurrency(expectedIncome.book)}</span>
+            </div>
+            {expectedIncome.other > 0 && (
+              <div className="flex justify-between text-slate-600">
+                <span>Other Fees</span>
+                <span className="font-semibold text-slate-800">{formatCurrency(expectedIncome.other)}</span>
+              </div>
+            )}
+            <div className="pt-2 border-t border-slate-200 flex justify-between font-bold text-slate-900">
+              <span>Total Expected Income</span>
+              <span className="text-[#45AC5E]">{formatCurrency(expectedIncome.total)}</span>
+            </div>
+          </div>
+
+          {/* Expense Breakdown */}
+          <div className="p-4 rounded-xl bg-slate-50/70 border border-slate-100 space-y-2">
+            <div className="font-bold text-slate-700 uppercase tracking-wider text-[11px]">
+              Expense Breakdown
+            </div>
+            <div className="flex justify-between text-slate-600">
+              <span>Operational Expense</span>
+              <span className="font-semibold text-slate-800">{formatCurrency(operationalExpense)}</span>
+            </div>
+            <div className="flex justify-between text-slate-600">
+              <span>Total Staff Salary</span>
+              <span className="font-semibold text-slate-800">{formatCurrency(staffSalary)}</span>
+            </div>
+            <div className="pt-2 border-t border-slate-200 flex justify-between font-bold text-slate-900">
+              <span>Total Expense</span>
+              <span className="text-rose-600">{formatCurrency(totalExpense)}</span>
+            </div>
+          </div>
+
+          {/* Profit Summary */}
+          <div className="p-4 rounded-xl bg-slate-50/70 border border-slate-100 space-y-2">
+            <div className="font-bold text-slate-700 uppercase tracking-wider text-[11px]">
+              Profit Summary
+            </div>
+            <div className="flex justify-between text-slate-600">
+              <span>Expected Income − Total Expense</span>
+              <span className={`font-bold ${finalProfit >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>
+                {formatCurrency(finalProfit)}
+              </span>
+            </div>
+            <div className="flex justify-between text-slate-600">
+              <span>Collected Cash − Total Expense</span>
+              <span className={`font-semibold ${actualProfit >= 0 ? 'text-slate-800' : 'text-rose-600'}`}>
+                {formatCurrency(actualProfit)}
+              </span>
+            </div>
+            <div className="pt-2 border-t border-slate-200 flex justify-between font-bold text-slate-900">
+              <span>Final Profit</span>
+              <span className={finalProfit >= 0 ? 'text-emerald-600' : 'text-rose-600'}>
+                {formatCurrency(finalProfit)}
+              </span>
+            </div>
+          </div>
+        </div>
       </div>
 
       {/* Main Charts Section */}

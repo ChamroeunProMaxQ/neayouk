@@ -1,6 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import { describe, it, expect, vi } from 'vitest';
 import { FinancialReportView } from './financial-report-view';
+import { useFinancialReportQuery } from '../hooks/use-financial-report';
 
 vi.mock('../hooks/use-financial-report', () => ({
   useFinancialReportQuery: vi.fn(() => ({
@@ -63,5 +64,43 @@ describe('FinancialReportView (Component)', () => {
     expect(screen.getAllByText('Final Profit').length).toBeGreaterThan(0);
     expect(screen.getAllByText('$5,500').length).toBeGreaterThan(0);
     expect(screen.getByText(/Actual Cash Profit: \$3,000/)).toBeInTheDocument();
+    expect(screen.getByText('Other Fees')).toBeInTheDocument();
+    expect(screen.getByText('$500')).toBeInTheDocument();
+  });
+
+  it('formats negative/deficit profit as -$X and handles empty zero state', () => {
+    vi.mocked(useFinancialReportQuery).mockReturnValueOnce({
+      isLoading: false,
+      data: {
+        data: {
+          expectedIncome: { schoolFee: 2000, book: 0, other: 0, total: 2000 },
+          totalRevenue: 1500,
+          totalOutstanding: 500,
+          totalExpenses: 1200,
+          totalOperationalExpense: 1200,
+          totalPayroll: 2000,
+          totalStaffSalary: 2000,
+          totalExpense: 3200,
+          finalProfit: -1200,
+          actualProfit: -1700,
+          netOperatingMargin: -1700,
+          collectionRate: 75,
+          totalInvoicesCount: 2,
+          paidInvoicesCount: 1,
+          unpaidInvoicesCount: 1,
+          overdueInvoicesCount: 0,
+          monthlyTrends: [],
+          revenueByCategory: [],
+          expenseByCategory: [],
+          paymentMethodsDistribution: [],
+        },
+      },
+    } as any);
+
+    render(<FinancialReportView />);
+
+    expect(screen.getAllByText('-$1,200').length).toBeGreaterThan(0);
+    expect(screen.getByText(/Actual Cash Profit: -\$1,700/)).toBeInTheDocument();
+    expect(screen.queryByText('Other Fees')).not.toBeInTheDocument();
   });
 });

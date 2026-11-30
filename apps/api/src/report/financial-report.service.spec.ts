@@ -235,8 +235,31 @@ describe('FinancialReportService (Unit)', () => {
       },
     ];
 
+    const mockPayrolls = [
+      {
+        id: 1,
+        year: 2026,
+        month: 2,
+        netSalary: 400,
+        status: 'PAID',
+        staff: { firstName: 'Dara', lastName: 'Kim' },
+        createdAt: new Date('2026-02-28'),
+      },
+    ];
+    const mockPaymentItems = [
+      {
+        id: 1,
+        paymentId: 1,
+        payment: { id: 1, status: PaymentStatusEnum.PAID },
+        feeStructure: { category: FeeCategoryEnum.TUITION },
+        amount: 500,
+      },
+    ];
+
     const createQbMock = (data: any) => ({
       leftJoinAndSelect: vi.fn().mockReturnThis(),
+      innerJoin: vi.fn().mockReturnThis(),
+      innerJoinAndSelect: vi.fn().mockReturnThis(),
       where: vi.fn().mockReturnThis(),
       andWhere: vi.fn().mockReturnThis(),
       orderBy: vi.fn().mockReturnThis(),
@@ -245,12 +268,20 @@ describe('FinancialReportService (Unit)', () => {
 
     mockPaymentRepo.createQueryBuilder.mockReturnValue(createQbMock(mockPayments));
     mockExpenseRepo.createQueryBuilder.mockReturnValue(createQbMock(mockExpenses));
+    mockPayrollRepo.createQueryBuilder.mockReturnValue(createQbMock(mockPayrolls));
+    mockPaymentItemRepo.createQueryBuilder.mockReturnValue(createQbMock(mockPaymentItems));
 
     const csv = await service.exportCsv({});
     expect(csv).toContain('Transaction Type');
     expect(csv).toContain('STUDENT_INVOICE');
     expect(csv).toContain('SCHOOL_EXPENSE');
+    expect(csv).toContain('STAFF_SALARY');
     expect(csv).toContain('Chan Sokha');
     expect(csv).toContain('EDC');
+    expect(csv).toContain('Expected School Income');
+    expect(csv).toContain('Operational Expense');
+    expect(csv).toContain('Total Staff Salary');
+    expect(csv).toContain('Total Expense');
+    expect(csv).toContain('Final Profit');
   });
 });

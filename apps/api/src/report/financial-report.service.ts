@@ -356,6 +356,21 @@ export class FinancialReportService {
     applyBranchScoping(expenseQb, 'exp', currentUser, (query as any).branchId);
     const expenses = await expenseQb.getMany();
 
+    const payrollQb = this.payrollRepo
+      .createQueryBuilder('pay')
+      .leftJoinAndSelect('pay.staff', 'staff')
+      .where('pay.created_at >= :start AND pay.created_at <= :end', {
+        start: `${range.startDate} 00:00:00`,
+        end: `${range.endDate} 23:59:59`,
+      })
+      .andWhere('pay.status = :status', { status: 'PAID' })
+      .orderBy('pay.created_at', 'DESC');
+
+    applyBranchScoping(payrollQb, 'pay', currentUser, (query as any).branchId);
+    const payrolls = await payrollQb.getMany();
+
+    const summary = await this.getSummary(query, currentUser);
+
     const headers = [
       'Date',
       'Transaction Type',
@@ -405,6 +420,39 @@ export class FinancialReportService {
         e.notes || '',
       ]);
     });
+
+    payrolls.forEach((py) => {
+      const staffName = py.staff ? `${py.staff.lastName} ${py.staff.firstName}` : 'Staff';
+      const dateStr = py.createdAt
+        ? new Date(py.createdAt).toISOString().slice(0, 10)
+        : `${py.year}-${String(py.month).padStart(2, '0')}-01`;
+      const amount = Number(py.netSalary || py.grossSalary || 0);
+      rows.push([
+        dateStr,
+        'STAFF_SALARY',
+        `PAY-${py.id}`,
+        staffName,
+        'SALARY',
+        'PAYROLL',
+        String(amount),
+        String(amount),
+        py.status || 'PAID',
+        '',
+      ]);
+    });
+
+    rows.push([]);
+    rows.push(['SUMMARY', 'Metric', 'Amount ($)', '', '', '', '', '', '', '']);
+    rows.push(['SUMMARY', 'Expected School Income', String(summary.expectedIncome.total), '', '', '', '', '', '', '']);
+    rows.push(['SUMMARY', '  - School Fee (Tuition)', String(summary.expectedIncome.schoolFee), '', '', '', '', '', '', '']);
+    rows.push(['SUMMARY', '  - Book', String(summary.expectedIncome.book), '', '', '', '', '', '', '']);
+    rows.push(['SUMMARY', '  - Other Fees', String(summary.expectedIncome.other), '', '', '', '', '', '', '']);
+    rows.push(['SUMMARY', 'Actual Collected Revenue', String(summary.totalRevenue), '', '', '', '', '', '', '']);
+    rows.push(['SUMMARY', 'Operational Expense', String(summary.totalOperationalExpense), '', '', '', '', '', '', '']);
+    rows.push(['SUMMARY', 'Total Staff Salary', String(summary.totalStaffSalary), '', '', '', '', '', '', '']);
+    rows.push(['SUMMARY', 'Total Expense', String(summary.totalExpense), '', '', '', '', '', '', '']);
+    rows.push(['SUMMARY', 'Final Profit', String(summary.finalProfit), '', '', '', '', '', '', '']);
+    rows.push(['SUMMARY', 'Actual Cash Profit', String(summary.actualProfit), '', '', '', '', '', '', '']);
 
     const csvContent = [
       headers.map((h) => `"${h}"`).join(','),

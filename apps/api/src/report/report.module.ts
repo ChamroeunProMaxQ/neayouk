@@ -5,6 +5,7 @@ import { StudentPayment } from '@src/student/entity/student-payment.entity.js';
 import { PaymentItem } from '@src/student/entity/payment-item.entity.js';
 import { SchoolExpense } from '@src/fee/entity/school-expense.entity.js';
 import { Payroll } from '@src/hr/entity/payroll.entity.js';
+import { Staff } from '@src/hr/entity/staff.entity.js';
 import { StudentScore } from '@src/examination/entity/student-score.entity.js';
 import { Class } from '@src/academic/entity/class.entity.js';
 import { Student } from '@src/student/entity/student.entity.js';
@@ -28,6 +29,7 @@ import { AuthModule } from '@src/auth/auth.module.js';
       PaymentItem,
       SchoolExpense,
       Payroll,
+      Staff,
       StudentScore,
       Class,
       Student,

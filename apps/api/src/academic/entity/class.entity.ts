@@ -16,7 +16,6 @@ import { Branch } from '@src/branch/entity/branch.entity.js';
 import type { Program } from './program.entity.js';
 import type { StudentClass } from '@src/student/entity/student-class.entity.js';
 import type { StudentPayment } from '@src/student/entity/student-payment.entity.js';
-import type { ClassTimetable } from './class-timetable.entity.js';
 import type { Staff } from '@src/hr/entity/staff.entity.js';
 
 @Entity({ name: 'classes' })
@@ -136,9 +135,6 @@ export class Class {
 
   @OneToMany('StudentPayment', (sp: StudentPayment) => sp.class)
   declare payments?: StudentPayment[];
-
-  @OneToMany('ClassTimetable', (ct: ClassTimetable) => ct.class)
-  declare timetables?: ClassTimetable[];
 
   @CreateDateColumn({ name: 'created_at' })
   createdAt!: Date;

@@ -15,7 +15,6 @@ export enum ResourceEnum {
   ACADEMIC_YEAR = "academic_year",
   PROGRAM = "program",
   CLASS = "class",
-  TIMETABLE = "timetable",
 
   // Attendance Management
   ATTENDANCE = "attendance",

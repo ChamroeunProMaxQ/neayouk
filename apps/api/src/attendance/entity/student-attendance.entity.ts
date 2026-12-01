@@ -13,7 +13,6 @@ import {
 import { AttendanceStatusEnum } from '@repo/contracts';
 import type { Student } from '@src/student/entity/student.entity.js';
 import type { Class } from '@src/academic/entity/class.entity.js';
-import type { ClassTimetable } from '@src/academic/entity/class-timetable.entity.js';
 import type { User } from '@src/user/entity/user.entity.js';
 
 @Entity({ name: 'student_attendances' })
@@ -53,10 +52,6 @@ export class StudentAttendance {
 
   @Column({ name: 'session_slot_id', type: 'int', nullable: true })
   sessionSlotId!: number | null;
-
-  @ManyToOne('ClassTimetable', { nullable: true, onDelete: 'SET NULL' })
-  @JoinColumn({ name: 'session_slot_id' })
-  declare sessionSlot?: ClassTimetable | null;
 
   @Column({ type: 'text', nullable: true })
   remarks!: string | null;

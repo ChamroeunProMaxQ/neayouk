@@ -4,7 +4,6 @@ import {
   SemesterEnum,
   ClassEnrollmentStatusEnum,
   ShiftEnum,
-  DayOfWeekEnum,
 } from "./semester.enum.js";
 import { ProgramSchema } from "./program.dto.js";
 
@@ -250,83 +249,4 @@ export const BatchPromoteStudentsSchema = z.object({
 });
 
 export type BatchPromoteStudentsDto = z.infer<typeof BatchPromoteStudentsSchema>;
-
-// Timetable Schemas
-export const ClassTimetableSchema = z.object({
-  id: z.number(),
-  uuid: z.string(),
-  classId: z.number(),
-  dayOfWeek: z.enum(DayOfWeekEnum),
-  subject: z.string(),
-  subjectCode: z.string().nullable().optional(),
-  teacherId: z.coerce.number().nullable().optional(),
-  teacherName: z.string().nullable().optional(),
-  room: z.string().nullable().optional(),
-  startTime: z.string(),
-  endTime: z.string(),
-  colorTag: z.string().nullable().optional(),
-  notes: z.string().nullable().optional(),
-  createdAt: z.date().or(z.string()).optional(),
-  updatedAt: z.date().or(z.string()).optional(),
-});
-
-export type ClassTimetableAttribute = z.infer<typeof ClassTimetableSchema>;
-
-export const CreateClassTimetableSchema = z
-  .object({
-    classId: z.coerce.number().optional(),
-    dayOfWeek: z.enum(DayOfWeekEnum),
-    subject: z.string().min(1, "Subject name is required"),
-    subjectCode: z.string().optional(),
-    teacherId: z.coerce.number().optional(),
-    teacherName: z.string().optional(),
-    room: z.string().optional(),
-    startTime: z.string().min(1, "Start time is required"),
-    endTime: z.string().min(1, "End time is required"),
-    colorTag: z.string().default("#45AC5E").optional(),
-    notes: z.string().optional(),
-  })
-  .refine((data) => data.endTime > data.startTime, {
-    message: "End time must be after start time",
-    path: ["endTime"],
-  });
-
-export type CreateClassTimetableDto = z.infer<typeof CreateClassTimetableSchema>;
-
-export const UpdateClassTimetableSchema = z
-  .object({
-    dayOfWeek: z.enum(DayOfWeekEnum).optional(),
-    subject: z.string().min(1, "Subject name is required").optional(),
-    subjectCode: z.string().optional(),
-    teacherId: z.coerce.number().optional(),
-    teacherName: z.string().optional(),
-    room: z.string().optional(),
-    startTime: z.string().optional(),
-    endTime: z.string().optional(),
-    colorTag: z.string().optional(),
-    notes: z.string().optional(),
-  })
-  .refine(
-    (data) => {
-      if (data.startTime && data.endTime) {
-        return data.endTime > data.startTime;
-      }
-      return true;
-    },
-    {
-      message: "End time must be after start time",
-      path: ["endTime"],
-    }
-  );
-
-export type UpdateClassTimetableDto = z.infer<typeof UpdateClassTimetableSchema>;
-
-export const FindClassTimetablesSchema = z.object({
-  classId: z.coerce.number().optional(),
-  dayOfWeek: z.enum(DayOfWeekEnum).optional(),
-  teacherId: z.coerce.number().optional(),
-  room: z.string().optional(),
-});
-
-export type FindClassTimetablesDto = z.infer<typeof FindClassTimetablesSchema>;
 

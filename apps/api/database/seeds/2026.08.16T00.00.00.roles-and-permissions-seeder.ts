@@ -60,7 +60,6 @@ export const up: MigrationFn<DataSource> = async ({ context }) => {
       'academic_year:read',
       'program:read',
       'class:read',
-      'timetable:read',
       'student:read',
       'teacher:read',
       'student_attendance:manage',
@@ -89,7 +88,6 @@ export const up: MigrationFn<DataSource> = async ({ context }) => {
     student: [
       'academic:read',
       'class:read',
-      'timetable:read',
       'student_attendance:read',
       'examination:read',
       'report_card:read',

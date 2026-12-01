@@ -20,11 +20,9 @@ import {
 import { Button } from "@/components/ui/button";
 import { useClassStudentsQuery } from "../hooks/use-class-students-query";
 import { useClassQuery } from "../hooks/use-classes-infinite-query";
-import { ClassTimetableGrid } from "./class-timetable-grid";
 import { PromoteClassDialog } from "./promote-class-dialog";
 import {
   BookOpen,
-  Calendar,
   Clock,
   MapPin,
   Users,
@@ -130,7 +128,7 @@ export function ClassDetailDialog({
         {/* Tab Navigation & Content */}
         <div className="p-6 pt-4">
           <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-5">
-            <TabsList className="grid grid-cols-3 bg-slate-100 p-1 rounded-lg">
+            <TabsList className="grid grid-cols-2 bg-slate-100 p-1 rounded-lg">
               <TabsTrigger
                 value="overview"
                 className="data-[state=active]:bg-white data-[state=active]:text-[#45AC5E] data-[state=active]:shadow-sm font-semibold text-xs py-2"
@@ -144,13 +142,6 @@ export function ClassDetailDialog({
               >
                 <Users className="mr-1.5 h-3.5 w-3.5" />
                 Enrolled Students ({cls.studentCount ?? enrollments.length})
-              </TabsTrigger>
-              <TabsTrigger
-                value="timetable"
-                className="data-[state=active]:bg-white data-[state=active]:text-[#45AC5E] data-[state=active]:shadow-sm font-semibold text-xs py-2"
-              >
-                <Calendar className="mr-1.5 h-3.5 w-3.5" />
-                Weekly Timetable
               </TabsTrigger>
             </TabsList>
 
@@ -340,11 +331,6 @@ export function ClassDetailDialog({
                   </TableBody>
                 </Table>
               </div>
-            </TabsContent>
-
-            {/* TAB 3: WEEKLY TIMETABLE */}
-            <TabsContent value="timetable">
-              <ClassTimetableGrid classId={cls.id} />
             </TabsContent>
           </Tabs>
         </div>

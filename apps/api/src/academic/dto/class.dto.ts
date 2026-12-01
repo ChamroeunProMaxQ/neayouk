@@ -5,9 +5,6 @@ import {
   AssignStudentClassesSchema,
   PromoteStudentSchema,
   BatchPromoteStudentsSchema,
-  CreateClassTimetableSchema,
-  UpdateClassTimetableSchema,
-  FindClassTimetablesSchema,
 } from '@repo/contracts';
 import { createZodDto } from 'nestjs-zod';
 
@@ -20,14 +17,4 @@ export class AssignStudentClassesDto extends createZodDto(
 export class PromoteStudentDto extends createZodDto(PromoteStudentSchema) {}
 export class BatchPromoteStudentsDto extends createZodDto(
   BatchPromoteStudentsSchema,
-) {}
-
-export class CreateClassTimetableDto extends createZodDto(
-  CreateClassTimetableSchema,
-) {}
-export class UpdateClassTimetableDto extends createZodDto(
-  UpdateClassTimetableSchema,
-) {}
-export class FindClassTimetablesDto extends createZodDto(
-  FindClassTimetablesSchema,
 ) {}

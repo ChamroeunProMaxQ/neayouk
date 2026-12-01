@@ -76,8 +76,9 @@ export const FinancialReportView: FC = () => {
     total: 0,
   };
   const operationalExpense = summary?.totalOperationalExpense ?? summary?.totalExpenses ?? 0;
+  const disbursedPayroll = summary?.totalPayroll ?? 0;
   const staffSalary = summary?.totalStaffSalary ?? summary?.totalPayroll ?? 0;
-  const totalExpense = summary?.totalExpense ?? operationalExpense + staffSalary;
+  const totalExpense = summary?.totalExpense ?? operationalExpense + disbursedPayroll;
   const finalProfit = summary?.finalProfit ?? expectedIncome.total - totalExpense;
   const actualProfit = summary?.actualProfit ?? (summary?.totalRevenue ?? 0) - totalExpense;
 
@@ -167,11 +168,6 @@ export const FinancialReportView: FC = () => {
           title="Expected School Income"
           value={isLoading ? '...' : formatCurrency(expectedIncome.total)}
           subtitle={`School Fee: ${formatCurrency(expectedIncome.schoolFee)} • Book: ${formatCurrency(expectedIncome.book)}`}
-          trend={
-            summary?.revenueGrowthRate !== undefined
-              ? { value: summary.revenueGrowthRate, label: 'collected vs. prev', isPositive: summary.revenueGrowthRate >= 0 }
-              : undefined
-          }
           icon={<DollarSign className="w-4 h-4" />}
           iconBgColor="bg-[#EBF6EE]"
           iconColor="text-[#45AC5E]"
@@ -187,9 +183,9 @@ export const FinancialReportView: FC = () => {
         />
 
         <ReportKpiCard
-          title="Total Staff Salary"
+          title="Expected Staff Salary"
           value={isLoading ? '...' : formatCurrency(staffSalary)}
-          subtitle="Disbursed staff payroll"
+          subtitle="Active staff base salaries"
           icon={<Users className="w-4 h-4" />}
           iconBgColor="bg-violet-50"
           iconColor="text-violet-600"
@@ -198,7 +194,7 @@ export const FinancialReportView: FC = () => {
         <ReportKpiCard
           title="Total Expense"
           value={isLoading ? '...' : formatCurrency(totalExpense)}
-          subtitle="Operational + Staff Salary"
+          subtitle="Operational + Disbursed Payroll"
           icon={<CreditCard className="w-4 h-4" />}
           iconBgColor="bg-rose-50"
           iconColor="text-rose-600"
@@ -266,12 +262,16 @@ export const FinancialReportView: FC = () => {
               <span className="font-semibold text-slate-800">{formatCurrency(operationalExpense)}</span>
             </div>
             <div className="flex justify-between text-slate-600">
-              <span>Total Staff Salary</span>
-              <span className="font-semibold text-slate-800">{formatCurrency(staffSalary)}</span>
+              <span>Disbursed Staff Salary</span>
+              <span className="font-semibold text-slate-800">{formatCurrency(disbursedPayroll)}</span>
             </div>
             <div className="pt-2 border-t border-slate-200 flex justify-between font-bold text-slate-900">
               <span>Total Expense</span>
               <span className="text-rose-600">{formatCurrency(totalExpense)}</span>
+            </div>
+            <div className="flex justify-between text-slate-400 pt-1">
+              <span>Expected Staff Salary (Active Staff)</span>
+              <span className="font-medium text-slate-500">{formatCurrency(staffSalary)}</span>
             </div>
           </div>
 

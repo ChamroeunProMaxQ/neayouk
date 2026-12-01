@@ -1,4 +1,4 @@
-import { ReportDatePresetEnum } from '@repo/contracts';
+import { DayOfWeekEnum, ReportDatePresetEnum } from '@repo/contracts';
 
 export interface ResolvedDateRange {
   startDate: string;
@@ -113,4 +113,76 @@ export function resolveDateRange(
     prevStartDate: prevStart.toISOString().slice(0, 10),
     prevEndDate: prevEnd.toISOString().slice(0, 10),
   };
+}
+
+/**
+ * Counts the number of calendar months (inclusive) spanned by a YYYY-MM-DD range.
+ */
+export function countMonthsInRange(startDate: string, endDate: string): number {
+  const [sy, sm] = startDate.split('-').map(Number);
+  const [ey, em] = endDate.split('-').map(Number);
+  if (!sy || !sm || !ey || !em) {
+    return 1;
+  }
+  return Math.max(1, (ey - sy) * 12 + (em - sm) + 1);
+}
+
+const JS_DAY_TO_ENUM: DayOfWeekEnum[] = [
+  DayOfWeekEnum.SUNDAY,
+  DayOfWeekEnum.MONDAY,
+  DayOfWeekEnum.TUESDAY,
+  DayOfWeekEnum.WEDNESDAY,
+  DayOfWeekEnum.THURSDAY,
+  DayOfWeekEnum.FRIDAY,
+  DayOfWeekEnum.SATURDAY,
+];
+
+/**
+ * Counts how many times each DayOfWeekEnum occurs in the inclusive YYYY-MM-DD range.
+ */
+export function countWeekdaysInRange(
+  startDate: string,
+  endDate: string,
+): Record<DayOfWeekEnum, number> {
+  const counts: Record<DayOfWeekEnum, number> = {
+    [DayOfWeekEnum.MONDAY]: 0,
+    [DayOfWeekEnum.TUESDAY]: 0,
+    [DayOfWeekEnum.WEDNESDAY]: 0,
+    [DayOfWeekEnum.THURSDAY]: 0,
+    [DayOfWeekEnum.FRIDAY]: 0,
+    [DayOfWeekEnum.SATURDAY]: 0,
+    [DayOfWeekEnum.SUNDAY]: 0,
+  };
+
+  const start = new Date(`${startDate}T00:00:00Z`);
+  const end = new Date(`${endDate}T00:00:00Z`);
+  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || start > end) {
+    return counts;
+  }
+
+  for (const cur = new Date(start); cur <= end; cur.setUTCDate(cur.getUTCDate() + 1)) {
+    const dayEnum = JS_DAY_TO_ENUM[cur.getUTCDay()];
+    counts[dayEnum] += 1;
+  }
+
+  return counts;
+}
+
+/**
+ * Parses HH:mm (or HH:mm:ss) start/end strings and returns duration in hours.
+ */
+export function parseTimeHours(startTime?: string | null, endTime?: string | null): number {
+  if (!startTime || !endTime) return 0;
+  const [sh, sm] = startTime.split(':').map(Number);
+  const [eh, em] = endTime.split(':').map(Number);
+  if (
+    Number.isNaN(sh) ||
+    Number.isNaN(sm) ||
+    Number.isNaN(eh) ||
+    Number.isNaN(em)
+  ) {
+    return 0;
+  }
+  const diffMins = eh * 60 + em - (sh * 60 + sm);
+  return diffMins > 0 ? diffMins / 60 : 0;
 }

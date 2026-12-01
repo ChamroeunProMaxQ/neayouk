@@ -5,14 +5,25 @@ import {
   PaymentStatusEnum,
   ExpenseStatusEnum,
   FeeCategoryEnum,
+  ClassEnrollmentStatusEnum,
+  StudentStatusEnum,
+  DayOfWeekEnum,
   type FinancialReportQueryDto,
   type FinancialReportSummaryDto,
 } from '@repo/contracts';
 import { StudentPayment } from '@src/student/entity/student-payment.entity.js';
 import { PaymentItem } from '@src/student/entity/payment-item.entity.js';
+import { StudentClass } from '@src/student/entity/student-class.entity.js';
 import { SchoolExpense } from '@src/fee/entity/school-expense.entity.js';
 import { Payroll } from '@src/hr/entity/payroll.entity.js';
-import { resolveDateRange } from './helper/report-date.helper.js';
+import { Staff } from '@src/hr/entity/staff.entity.js';
+import { Class } from '@src/academic/entity/class.entity.js';
+import {
+  countMonthsInRange,
+  countWeekdaysInRange,
+  parseTimeHours,
+  resolveDateRange,
+} from './helper/report-date.helper.js';
 import {
   applyBranchScoping,
   type AuthContext,
@@ -32,6 +43,15 @@ export class FinancialReportService {
 
     @InjectRepository(Payroll)
     private readonly payrollRepo: Repository<Payroll>,
+
+    @InjectRepository(StudentClass)
+    private readonly studentClassRepo: Repository<StudentClass>,
+
+    @InjectRepository(Staff)
+    private readonly staffRepo: Repository<Staff>,
+
+    @InjectRepository(Class)
+    private readonly classRepo: Repository<Class>,
   ) { }
 
   async getSummary(
@@ -130,6 +150,67 @@ export class FinancialReportService {
     const payrolls = await payrollQb.getMany();
     const totalPayroll = payrolls.reduce((sum, py) => sum + Number(py.netSalary || py.grossSalary || 0), 0);
 
+    // 3b. Expected Staff Salary (Active MONTHLY base salaries + HOURLY teachers assigned to active classes)
+    const staffQb = this.staffRepo
+      .createQueryBuilder('s')
+      .where('s.status = :status', { status: 'ACTIVE' })
+      .andWhere('s.deleted_at IS NULL');
+
+    applyBranchScoping(staffQb, 's', currentUser, (query as any).branchId);
+
+    const activeStaff = await staffQb.getMany();
+    const monthsInRange = countMonthsInRange(range.startDate, range.endDate);
+
+    const monthlyExpectedStaffSalary = activeStaff
+      .filter((s) => s.salaryType !== 'HOURLY')
+      .reduce((sum, s) => sum + Number(s.baseSalary || 0), 0);
+
+    const hourlyRatesByTeacher = new Map<number, number>();
+    activeStaff.forEach((s) => {
+      if (s.salaryType === 'HOURLY') {
+        hourlyRatesByTeacher.set(s.id, Number(s.hourlyRate || 0));
+      }
+    });
+
+    let expectedHourlyStaffSalary = 0;
+    if (hourlyRatesByTeacher.size > 0) {
+      const teacherIds = Array.from(hourlyRatesByTeacher.keys());
+      const weekdayCounts = countWeekdaysInRange(range.startDate, range.endDate);
+
+      const classQb = this.classRepo
+        .createQueryBuilder('cls')
+        .where('cls.teacher_id IN (:...teacherIds)', { teacherIds })
+        .andWhere('cls.status = :clsStatus', { clsStatus: 'ACTIVE' })
+        .andWhere('cls.deleted_at IS NULL');
+
+      if (query.academicYear) {
+        classQb.andWhere('cls.academic_year = :academicYear', {
+          academicYear: query.academicYear,
+        });
+      }
+      if (query.classId) {
+        classQb.andWhere('cls.id = :classId', { classId: query.classId });
+      }
+
+      const assignedClasses = await classQb.getMany();
+      const schoolDaysInRange =
+        (weekdayCounts[DayOfWeekEnum.MONDAY] || 0) +
+        (weekdayCounts[DayOfWeekEnum.TUESDAY] || 0) +
+        (weekdayCounts[DayOfWeekEnum.WEDNESDAY] || 0) +
+        (weekdayCounts[DayOfWeekEnum.THURSDAY] || 0) +
+        (weekdayCounts[DayOfWeekEnum.FRIDAY] || 0);
+
+      expectedHourlyStaffSalary = assignedClasses.reduce((sum, cls) => {
+        if (!cls.teacherId) return sum;
+        const rate = hourlyRatesByTeacher.get(cls.teacherId) || 0;
+        const dailyHours = parseTimeHours(cls.startTime, cls.endTime);
+        return sum + dailyHours * schoolDaysInRange * rate;
+      }, 0);
+    }
+
+    const expectedStaffSalary =
+      monthlyExpectedStaffSalary * monthsInRange + expectedHourlyStaffSalary;
+
     // 4. Net Operating Margin & Collection Rate
     const netOperatingMargin = totalRevenue - (totalExpenses + totalPayroll);
     const totalBilled = totalRevenue + totalOutstanding;
@@ -203,7 +284,39 @@ export class FinancialReportService {
 
     const items = await itemQb.getMany();
 
-    let expectedSchoolFee = 0;
+    // Expected School Fee (Tuition) from active student enrollments: sum(max(0, class.monthlyFee - student.discount)) * monthsInRange
+    const enrollmentQb = this.studentClassRepo
+      .createQueryBuilder('sc')
+      .innerJoinAndSelect('sc.student', 'student')
+      .innerJoinAndSelect('sc.class', 'cls')
+      .where('sc.status = :enrollmentStatus', {
+        enrollmentStatus: ClassEnrollmentStatusEnum.ENROLLED,
+      })
+      .andWhere('student.status = :studentStatus', {
+        studentStatus: StudentStatusEnum.ACTIVE,
+      })
+      .andWhere('student.deleted_at IS NULL')
+      .andWhere('cls.deleted_at IS NULL');
+
+    applyBranchScoping(enrollmentQb, 'student', currentUser, (query as any).branchId);
+
+    if (query.academicYear) {
+      enrollmentQb.andWhere('sc.academic_year = :academicYear', {
+        academicYear: query.academicYear,
+      });
+    }
+    if (query.classId) {
+      enrollmentQb.andWhere('sc.class_id = :classId', { classId: query.classId });
+    }
+
+    const activeEnrollments = await enrollmentQb.getMany();
+    const monthlyExpectedSchoolFee = activeEnrollments.reduce((sum, sc) => {
+      const classFee = Number(sc.class?.monthlyFee || 0);
+      const discount = Number(sc.student?.discount || 0);
+      return sum + Math.max(0, classFee - discount);
+    }, 0);
+    const expectedSchoolFee = monthlyExpectedSchoolFee * monthsInRange;
+
     let expectedBook = 0;
     let expectedOther = 0;
     const itemizedPaymentIds = new Set<number>();
@@ -223,11 +336,9 @@ export class FinancialReportService {
         itemizedPaymentIds.add(pid);
       }
 
-      if (cat === FeeCategoryEnum.TUITION) {
-        expectedSchoolFee += amt;
-      } else if (cat === FeeCategoryEnum.BOOK) {
+      if (cat === FeeCategoryEnum.BOOK) {
         expectedBook += amt;
-      } else {
+      } else if (cat !== FeeCategoryEnum.TUITION) {
         expectedOther += amt;
       }
     });
@@ -246,7 +357,8 @@ export class FinancialReportService {
     };
 
     const totalOperationalExpense = Math.round(totalExpenses);
-    const totalStaffSalary = Math.round(totalPayroll);
+    const totalStaffSalary = Math.round(expectedStaffSalary);
+    const totalDisbursedPayroll = Math.round(totalPayroll);
     const totalExpense = Math.round(totalExpenses + totalPayroll);
     const finalProfit = Math.round(expectedIncome.total - totalExpense);
     const actualProfit = Math.round(totalRevenue - totalExpense);
@@ -302,7 +414,7 @@ export class FinancialReportService {
       totalOutstanding: Math.round(totalOutstanding),
       totalExpenses: totalOperationalExpense,
       totalOperationalExpense,
-      totalPayroll: totalStaffSalary,
+      totalPayroll: totalDisbursedPayroll,
       totalStaffSalary,
       totalExpense,
       finalProfit,
@@ -449,7 +561,7 @@ export class FinancialReportService {
     rows.push(['SUMMARY', '  - Other Fees', String(summary.expectedIncome.other), '', '', '', '', '', '', '']);
     rows.push(['SUMMARY', 'Actual Collected Revenue', String(summary.totalRevenue), '', '', '', '', '', '', '']);
     rows.push(['SUMMARY', 'Operational Expense', String(summary.totalOperationalExpense), '', '', '', '', '', '', '']);
-    rows.push(['SUMMARY', 'Total Staff Salary', String(summary.totalStaffSalary), '', '', '', '', '', '', '']);
+    rows.push(['SUMMARY', 'Expected Staff Salary', String(summary.totalStaffSalary), '', '', '', '', '', '', '']);
     rows.push(['SUMMARY', 'Total Expense', String(summary.totalExpense), '', '', '', '', '', '', '']);
     rows.push(['SUMMARY', 'Final Profit', String(summary.finalProfit), '', '', '', '', '', '', '']);
     rows.push(['SUMMARY', 'Actual Cash Profit', String(summary.actualProfit), '', '', '', '', '', '', '']);

@@ -1,10 +1,8 @@
 import {
   ClassEnrollmentStatusEnum,
   type ClassAttribute,
-  type ClassTimetableAttribute,
 } from '@repo/contracts';
 import { Class } from '../entity/class.entity.js';
-import { ClassTimetable } from '../entity/class-timetable.entity.js';
 
 export class ClassMapper {
   static toDto(entity: Class): ClassAttribute {
@@ -60,32 +58,6 @@ export class ClassMapper {
   }
 
   static toDtoList(entities: Class[]): ClassAttribute[] {
-    return entities.map((entity) => this.toDto(entity));
-  }
-}
-
-export class ClassTimetableMapper {
-  static toDto(entity: ClassTimetable): ClassTimetableAttribute {
-    return {
-      id: entity.id,
-      uuid: entity.uuid,
-      classId: entity.classId,
-      dayOfWeek: entity.dayOfWeek,
-      subject: entity.subject,
-      subjectCode: entity.subjectCode,
-      teacherId: entity.teacherId ? Number(entity.teacherId) : null,
-      teacherName: entity.teacherName,
-      room: entity.room,
-      startTime: entity.startTime,
-      endTime: entity.endTime,
-      colorTag: entity.colorTag,
-      notes: entity.notes,
-      createdAt: entity.createdAt,
-      updatedAt: entity.updatedAt,
-    };
-  }
-
-  static toDtoList(entities: ClassTimetable[]): ClassTimetableAttribute[] {
     return entities.map((entity) => this.toDto(entity));
   }
 }

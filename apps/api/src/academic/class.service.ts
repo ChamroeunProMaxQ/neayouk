@@ -1,5 +1,4 @@
 import {
-  BadRequestException,
   ConflictException,
   Injectable,
   NotFoundException,
@@ -8,17 +7,13 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { getSkipTake } from '@src/common/helper/pagination.helper.js';
 import { Class } from './entity/class.entity.js';
-import { ClassTimetable } from './entity/class-timetable.entity.js';
 import { StudentClass } from '@src/student/entity/student-class.entity.js';
-import { ClassMapper, ClassTimetableMapper } from './mapper/class.mapper.js';
+import { ClassMapper } from './mapper/class.mapper.js';
 import { StudentClassMapper } from '@src/student/mapper/student.mapper.js';
 import type {
   CreateClassDto,
   UpdateClassDto,
   FindClassesDto,
-  CreateClassTimetableDto,
-  UpdateClassTimetableDto,
-  FindClassTimetablesDto,
 } from './dto/class.dto.js';
 
 import {
@@ -32,8 +27,6 @@ export class ClassService {
   constructor(
     @InjectRepository(Class)
     private readonly classRepo: Repository<Class>,
-    @InjectRepository(ClassTimetable)
-    private readonly timetableRepo: Repository<ClassTimetable>,
     @InjectRepository(StudentClass)
     private readonly studentClassRepo: Repository<StudentClass>,
   ) {}
@@ -56,7 +49,6 @@ export class ClassService {
     const query = this.classRepo
       .createQueryBuilder('class')
       .leftJoinAndSelect('class.enrollments', 'enrollments')
-      .leftJoinAndSelect('class.timetables', 'timetables')
       .leftJoinAndSelect('class.program', 'program')
       .leftJoinAndSelect('class.teacher', 'teacher');
 
@@ -119,7 +111,7 @@ export class ClassService {
   async findOne(id: number) {
     const cls = await this.classRepo.findOne({
       where: { id },
-      relations: ['enrollments', 'timetables', 'program', 'teacher'],
+      relations: ['enrollments', 'program', 'teacher'],
     });
     if (!cls) {
       throw new NotFoundException(`Class with ID ${id} not found`);
@@ -153,7 +145,7 @@ export class ClassService {
   async update(id: number, dto: UpdateClassDto) {
     const cls = await this.classRepo.findOne({
       where: { id },
-      relations: ['enrollments', 'timetables', 'program', 'teacher'],
+      relations: ['enrollments', 'program', 'teacher'],
     });
     if (!cls) {
       throw new NotFoundException(`Class with ID ${id} not found`);
@@ -198,168 +190,5 @@ export class ClassService {
       order: { enrolledAt: 'DESC' },
     });
     return StudentClassMapper.toDtoList(enrollments);
-  }
-
-  // Timetable Operations
-  async getTimetable(classId: number, dto?: FindClassTimetablesDto) {
-    const cls = await this.classRepo.findOne({ where: { id: classId } });
-    if (!cls) {
-      throw new NotFoundException(`Class with ID ${classId} not found`);
-    }
-
-    const query = this.timetableRepo
-      .createQueryBuilder('timetable')
-      .where('timetable.classId = :classId', { classId });
-
-    if (dto?.dayOfWeek) {
-      query.andWhere('timetable.dayOfWeek = :dayOfWeek', {
-        dayOfWeek: dto.dayOfWeek,
-      });
-    }
-
-    if (dto?.teacherId) {
-      query.andWhere('timetable.teacherId = :teacherId', {
-        teacherId: dto.teacherId,
-      });
-    }
-
-    if (dto?.room) {
-      query.andWhere('timetable.room LIKE :room', { room: `%${dto.room}%` });
-    }
-
-    query
-      .orderBy('timetable.dayOfWeek', 'ASC')
-      .addOrderBy('timetable.startTime', 'ASC');
-
-    const slots = await query.getMany();
-    return ClassTimetableMapper.toDtoList(slots);
-  }
-
-  async createTimetableSlot(classId: number, dto: CreateClassTimetableDto) {
-    const cls = await this.classRepo.findOne({ where: { id: classId } });
-    if (!cls) {
-      throw new NotFoundException(`Class with ID ${classId} not found`);
-    }
-
-    if (dto.startTime && dto.endTime && dto.startTime >= dto.endTime) {
-      throw new BadRequestException('End time must be after start time');
-    }
-
-    await this.checkTimetableConflicts(
-      classId,
-      dto.dayOfWeek,
-      dto.startTime,
-      dto.endTime,
-      dto.teacherId,
-      dto.room,
-    );
-
-    const slot = this.timetableRepo.create({
-      ...dto,
-      classId,
-    });
-
-    const saved = await this.timetableRepo.save(slot);
-    return ClassTimetableMapper.toDto(saved);
-  }
-
-  async updateTimetableSlot(slotId: number, dto: UpdateClassTimetableDto) {
-    const slot = await this.timetableRepo.findOne({
-      where: { id: slotId },
-      relations: ['class'],
-    });
-
-    if (!slot) {
-      throw new NotFoundException(`Timetable slot with ID ${slotId} not found`);
-    }
-
-    const nextDay = dto.dayOfWeek ?? slot.dayOfWeek;
-    const nextStart = dto.startTime ?? slot.startTime;
-    const nextEnd = dto.endTime ?? slot.endTime;
-    const nextTeacher =
-      dto.teacherId !== undefined ? dto.teacherId : slot.teacherId;
-    const nextRoom = dto.room !== undefined ? dto.room : slot.room;
-
-    if (nextStart >= nextEnd) {
-      throw new BadRequestException('End time must be after start time');
-    }
-
-    await this.checkTimetableConflicts(
-      slot.classId,
-      nextDay,
-      nextStart,
-      nextEnd,
-      nextTeacher,
-      nextRoom,
-      slotId,
-    );
-
-    Object.assign(slot, dto);
-    const saved = await this.timetableRepo.save(slot);
-    return ClassTimetableMapper.toDto(saved);
-  }
-
-  async deleteTimetableSlot(slotId: number) {
-    const slot = await this.timetableRepo.findOne({ where: { id: slotId } });
-    if (!slot) {
-      throw new NotFoundException(`Timetable slot with ID ${slotId} not found`);
-    }
-    await this.timetableRepo.delete(slotId);
-    return { id: slotId, success: true };
-  }
-
-  private async checkTimetableConflicts(
-    classId: number,
-    dayOfWeek: string,
-    startTime: string,
-    endTime: string,
-    teacherId?: number | null,
-    room?: string | null,
-    excludeSlotId?: number,
-  ) {
-    // 1. Same Class overlap check
-    const classConflictQuery = this.timetableRepo
-      .createQueryBuilder('slot')
-      .where('slot.classId = :classId', { classId })
-      .andWhere('slot.dayOfWeek = :dayOfWeek', { dayOfWeek })
-      .andWhere('slot.startTime < :endTime', { endTime })
-      .andWhere('slot.endTime > :startTime', { startTime });
-
-    if (excludeSlotId) {
-      classConflictQuery.andWhere('slot.id != :excludeSlotId', {
-        excludeSlotId,
-      });
-    }
-
-    const classConflict = await classConflictQuery.getOne();
-    if (classConflict) {
-      throw new ConflictException(
-        `Time slot conflict: Class already has '${classConflict.subject}' scheduled on ${dayOfWeek} from ${classConflict.startTime} to ${classConflict.endTime}`,
-      );
-    }
-
-    // 2. Teacher overlap check
-    if (teacherId) {
-      const teacherConflictQuery = this.timetableRepo
-        .createQueryBuilder('slot')
-        .innerJoinAndSelect('slot.class', 'class')
-        .where('slot.teacherId = :teacherId', { teacherId })
-        .andWhere('slot.dayOfWeek = :dayOfWeek', { dayOfWeek })
-        .andWhere('slot.startTime < :endTime', { endTime })
-        .andWhere('slot.endTime > :startTime', { startTime });
-
-      if (excludeSlotId) {
-        teacherConflictQuery.andWhere('slot.id != :excludeSlotId', {
-          excludeSlotId,
-        });
-      }
-
-      const teacherConflict = await teacherConflictQuery.getOne();
-      if (teacherConflict && teacherConflict.classId !== classId) {
-        throw new ConflictException(
-          `Teacher conflict: Teacher is already assigned to class '${teacherConflict.class?.name ?? teacherConflict.classId}' on ${dayOfWeek} from ${teacherConflict.startTime} to ${teacherConflict.endTime}`,
-        );
-      }
-    }
   }
 }

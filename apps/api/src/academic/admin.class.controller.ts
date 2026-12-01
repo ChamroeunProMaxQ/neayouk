@@ -20,14 +20,10 @@ import { UserTypes } from '@src/common/decorator/user-type.decorator.js';
 import { CurrentUser } from '@src/common/decorator/current-user.decorator.js';
 import { ClassService } from './class.service.js';
 import { Class } from './entity/class.entity.js';
-import { ClassTimetable } from './entity/class-timetable.entity.js';
 import {
   CreateClassDto,
   UpdateClassDto,
   FindClassesDto,
-  CreateClassTimetableDto,
-  UpdateClassTimetableDto,
-  FindClassTimetablesDto,
 } from './dto/class.dto.js';
 
 @ApiTags('Admin Classes')
@@ -83,43 +79,5 @@ export class AdminClassController {
   @Get(':id/students')
   getStudents(@Param('id', ParseIntPipe) id: number) {
     return this.classService.getStudents(id);
-  }
-
-  // Class Timetable Sub-routes
-  @UseGuards(JwtAuthGuard, CaslAccessGuard)
-  @UseAbility(DefaultActions.read, ClassTimetable)
-  @Get(':id/timetable')
-  getTimetable(
-    @Param('id', ParseIntPipe) id: number,
-    @Query() dto: FindClassTimetablesDto,
-  ) {
-    return this.classService.getTimetable(id, dto);
-  }
-
-  @UseGuards(JwtAuthGuard, CaslAccessGuard)
-  @UseAbility(DefaultActions.create, ClassTimetable)
-  @Post(':id/timetable')
-  createTimetableSlot(
-    @Param('id', ParseIntPipe) id: number,
-    @Body() dto: CreateClassTimetableDto,
-  ) {
-    return this.classService.createTimetableSlot(id, dto);
-  }
-
-  @UseGuards(JwtAuthGuard, CaslAccessGuard)
-  @UseAbility(DefaultActions.update, ClassTimetable)
-  @Patch('timetable/:slotId')
-  updateTimetableSlot(
-    @Param('slotId', ParseIntPipe) slotId: number,
-    @Body() dto: UpdateClassTimetableDto,
-  ) {
-    return this.classService.updateTimetableSlot(slotId, dto);
-  }
-
-  @UseGuards(JwtAuthGuard, CaslAccessGuard)
-  @UseAbility(DefaultActions.delete, ClassTimetable)
-  @Delete('timetable/:slotId')
-  deleteTimetableSlot(@Param('slotId', ParseIntPipe) slotId: number) {
-    return this.classService.deleteTimetableSlot(slotId);
   }
 }

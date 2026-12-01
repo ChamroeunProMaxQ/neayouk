@@ -101,12 +101,6 @@ export const PERMISSION_GROUPS: PermissionGroupConfig[] = [
         description: "Manage classes, cohorts, and student rosters",
         actions: STANDARD_ACTIONS,
       },
-      {
-        resource: ResourceEnum.TIMETABLE,
-        title: "Class Timetables",
-        description: "Manage weekly class and teacher timetables",
-        actions: STANDARD_ACTIONS,
-      },
     ],
   },
   {

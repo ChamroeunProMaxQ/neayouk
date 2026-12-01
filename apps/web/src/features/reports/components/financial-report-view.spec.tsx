@@ -44,7 +44,7 @@ vi.mock('./charts/payment-method-pie-chart', () => ({
 }));
 
 describe('FinancialReportView (Component)', () => {
-  it('renders Expected School Income (School Fee & Book), Operational Expense, Total Staff Salary, Total Expense, and Final Profit', () => {
+  it('renders Expected School Income (School Fee & Book), Operational Expense, Expected Staff Salary, Total Expense, and Final Profit', () => {
     render(<FinancialReportView />);
 
     expect(screen.getAllByText('Expected School Income').length).toBeGreaterThan(0);
@@ -55,7 +55,7 @@ describe('FinancialReportView (Component)', () => {
     expect(screen.getAllByText('Operational Expense').length).toBeGreaterThan(0);
     expect(screen.getAllByText('$4,000').length).toBeGreaterThan(0);
 
-    expect(screen.getAllByText('Total Staff Salary').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Expected Staff Salary').length).toBeGreaterThan(0);
     expect(screen.getAllByText('$6,000').length).toBeGreaterThan(0);
 
     expect(screen.getAllByText('Total Expense').length).toBeGreaterThan(0);

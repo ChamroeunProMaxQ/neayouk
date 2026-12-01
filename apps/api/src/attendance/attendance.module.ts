@@ -9,7 +9,6 @@ import { Class } from '@src/academic/entity/class.entity.js';
 import { StudentClass } from '@src/student/entity/student-class.entity.js';
 import { Staff } from '@src/hr/entity/staff.entity.js';
 import { User } from '@src/user/entity/user.entity.js';
-import { ClassTimetable } from '@src/academic/entity/class-timetable.entity.js';
 import { StudentAttendanceService } from './student-attendance.service.js';
 import { TeacherAttendanceService } from './teacher-attendance.service.js';
 import { LeaveRequestService } from './leave-request.service.js';
@@ -29,7 +28,6 @@ import { AuthModule } from '@src/auth/auth.module.js';
       StudentClass,
       Staff,
       User,
-      ClassTimetable,
     ]),
     CaslModule.forFeature({ permissions }),
     AuthModule,
